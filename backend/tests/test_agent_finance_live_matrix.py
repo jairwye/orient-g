@@ -1,5 +1,5 @@
 """
-财务验收矩阵 · 全量 Live 流式实测（finance_test + 竞品财报25 + Hermes/MCP）。
+财务验收矩阵 · 全量 Live 流式实测（fin_pro01_member01 + 竞品财报25 + Hermes/MCP）。
 
 运行约束（必须遵守）：
   - **严格串行**：禁止 pytest-xdist（勿加 -n）；禁止同时开多个 live 矩阵 shell
@@ -80,13 +80,13 @@ _TIMEOUT = {"fast": 180, "standard": 720, "deep": 720}
 
 def _finance_token() -> str:
     ensure_department_test_user(
-        "finance_test",
+        "fin_pro01_member01",
         password="FinanceTest!2026",
         department=DEPARTMENT_FINANCE,
     )
     r = client.post(
         "/api/auth/login",
-        json={"username": "finance_test", "password": "FinanceTest!2026"},
+        json={"username": "fin_pro01_member01", "password": "FinanceTest!2026"},
     )
     assert r.status_code == 200, r.text
     return r.json()["token"]

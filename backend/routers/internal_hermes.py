@@ -133,3 +133,26 @@ def consume_kb_ask_budget(
     if deny:
         return {"ok": False, "denied": True, "reason": deny}
     return {"ok": True, "denied": False}
+
+
+class WorkReportCardBody(BaseModel):
+    hermes_session_key: str = Field(min_length=1)
+    card: dict = Field(default_factory=dict)
+
+
+@router.post("/work-report-card")
+def remember_work_report_card(
+    body: WorkReportCardBody,
+    _: Annotated[None, Depends(verify_mcp_bridge_secret)] = None,
+):
+    """MCP stdio 回写汇报结果卡，供同会话 Agent SSE done.public_card。"""
+    from backend.services.work_report_card_bridge import remember
+
+    card = body.card if isinstance(body.card, dict) else {}
+    if not card:
+        raise HTTPException(
+            status_code=400,
+            detail={"code": "card_required", "message": "card is required"},
+        )
+    remember(body.hermes_session_key, card)
+    return {"ok": True}

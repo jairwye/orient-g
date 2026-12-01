@@ -55,13 +55,9 @@ INIT_SCRIPT = (
 _SESSION_TOKEN = ""
 
 
-def _finance_test_password() -> str:
-    pw = (os.environ.get("ORIENTG_FINANCE_TEST_PASSWORD") or "").strip()
-    if not pw:
-        raise SystemExit(
-            "Set ORIENTG_FINANCE_TEST_PASSWORD (no default credential in repo)."
-        )
-    return pw
+def _fin_pro01_member01_password() -> str:
+    # 明文见 docs/test-accounts.md；可用 ORIENTG_FINANCE_TEST_PASSWORD 覆盖
+    return (os.environ.get("ORIENTG_FINANCE_TEST_PASSWORD") or "FinanceTest!2026").strip()
 
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(SCRIPTS))
@@ -303,7 +299,7 @@ def _page_init_script(token: str = "") -> str:
 def _fetch_auth_token() -> str:
     req = urllib.request.Request(
         "http://127.0.0.1:8000/api/auth/login",
-        data=json.dumps({"username": "finance_test", "password": _finance_test_password()}).encode("utf-8"),
+        data=json.dumps({"username": "fin_pro01_member01", "password": _fin_pro01_member01_password()}).encode("utf-8"),
         headers={"Content-Type": "application/json"},
         method="POST",
     )
@@ -316,7 +312,7 @@ def _fetch_auth_token() -> str:
 
 
 def _js_login() -> str:
-    pwd = json.dumps(_finance_test_password())
+    pwd = json.dumps(_fin_pro01_member01_password())
     return f"""(async () => {{
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   for (let i = 0; i < 40; i++) {{
@@ -329,7 +325,7 @@ def _js_login() -> str:
   const pass = document.querySelector('input[type="password"]');
   if (!user || !pass) return {{ ok: false, err: 'no login form', url: location.href }};
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-  setter?.call(user, 'finance_test');
+  setter?.call(user, 'fin_pro01_member01');
   user.dispatchEvent(new Event('input', {{ bubbles: true }}));
   setter?.call(pass, {pwd});
   pass.dispatchEvent(new Event('input', {{ bubbles: true }}));
@@ -357,25 +353,24 @@ def _js_send(mode_label: str, query: str) -> str:
         updated_at: Date.now(),
       }}),
     );
+    // 侧栏「智能体」改为复用会话；实测需要干净草稿时清本地历史
+    localStorage.removeItem("orientg.ai_interaction.sessions.v1");
   }} catch (e) {{}}
   for (let i = 0; i < 120; i++) {{
     const modeGroup = document.querySelector('[aria-label="智能体模式"]');
     if (document.querySelector('textarea') && modeGroup) break;
-    const newAgent = Array.from(document.querySelectorAll('nav button')).find(
-      (b) => (b.getAttribute('title') || '').includes('新建') && (b.getAttribute('title') || '').includes('智能体'),
-    );
-    if (newAgent) {{ newAgent.click(); await sleep(1200); continue; }}
     const agentNav = Array.from(document.querySelectorAll('nav button, button')).find(
-      b => (b.textContent?.trim() === '智能体' || b.getAttribute('title')?.includes('智能体')) && !b.disabled,
+      b => (b.textContent?.trim() === '智能体' || b.getAttribute('title') === '智能体') && !b.disabled,
     );
     if (agentNav) {{ agentNav.click(); await sleep(1000); }}
     await sleep(800);
   }}
-  const newAgentBtn = Array.from(document.querySelectorAll('nav button')).find(
-    (b) => (b.getAttribute('title') || '').includes('新建') && (b.getAttribute('title') || '').includes('智能体'),
+  // 已在有内容的智能体视图时再点一次 → 开新草稿（与产品行为一致）
+  const agentNavAgain = Array.from(document.querySelectorAll('nav button')).find(
+    (b) => b.textContent?.trim() === '智能体' || b.getAttribute('title') === '智能体',
   );
-  if (newAgentBtn) {{
-    newAgentBtn.click();
+  if (agentNavAgain) {{
+    agentNavAgain.click();
     await sleep(1200);
   }}
   const skillBtn = Array.from(document.querySelectorAll('button')).find(b => b.getAttribute('title') === '技能');

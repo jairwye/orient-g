@@ -37,7 +37,7 @@ def client(monkeypatch):
     return TestClient(app)
 
 
-def _jwt(sub: str = "finance_test") -> str:
+def _jwt(sub: str = "fin_pro01_member01") -> str:
     return jwt.encode(
         {"sub": sub, "iat": int(time.time()), "exp": int(time.time()) + 3600},
         settings.auth_secret,

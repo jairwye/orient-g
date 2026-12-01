@@ -24,7 +24,7 @@ def _reset():
 
 def _token() -> str:
     return jwt.encode(
-        {"sub": "finance_test", "iat": int(time.time()), "exp": int(time.time()) + 3600},
+        {"sub": "fin_pro01_member01", "iat": int(time.time()), "exp": int(time.time()) + 3600},
         settings.auth_secret,
         algorithm="HS256",
     )

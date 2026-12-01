@@ -41,17 +41,38 @@ function convertTsvTables(text: string): string {
   return out.join("\n");
 }
 
+/**
+ * 保护 ISO 日/周次与短 MM-DD，避免 list-glue 把
+ * `2026-11-13` → `2026\n- 11-13`，或 `11-10` → `11\n- 10`。
+ */
+function withProtectedIsoDates(text: string, fn: (t: string) => string): string {
+  const slots: string[] = [];
+  const parked = (text || "").replace(
+    /\b(\d{4}-\d{2}-\d{2}|\d{4}-W\d{1,2}|\d{1,2}-\d{1,2})\b/gi,
+    (m) => {
+      const i = slots.length;
+      slots.push(m);
+      return `\u0000ISODATE${i}\u0000`;
+    },
+  );
+  let out = fn(parked);
+  out = out.replace(/\u0000ISODATE(\d+)\u0000/g, (_, n) => slots[Number(n)] || "");
+  return out;
+}
+
 function fixGluedMarkdownLists(text: string): string {
-  let t = text;
-  t = t.replace(/(\*\*[^*]+\*\*)\s*-/g, "$1\n\n-");
-  t = t.replace(/([）\)\]」』。.!?；;])\s*-/g, "$1\n\n-");
-  t = t.replace(/(\*\*[^*]+\*\*)\s*([📝💻📊🗂️🌐])/g, "$1\n\n$2");
-  let prev = "";
-  while (prev !== t) {
-    prev = t;
-    t = t.replace(/(-[^\n-]{4,}?)-(?=[^\n-])/g, "$1\n-");
-  }
-  return t.replace(/\n{3,}/g, "\n\n");
+  return withProtectedIsoDates(text, (raw) => {
+    let t = raw;
+    t = t.replace(/(\*\*[^*]+\*\*)\s*-/g, "$1\n\n-");
+    t = t.replace(/([）\)\]」』。.!?；;])\s*-/g, "$1\n\n-");
+    t = t.replace(/(\*\*[^*]+\*\*)\s*([📝💻📊🗂️🌐])/g, "$1\n\n$2");
+    let prev = "";
+    while (prev !== t) {
+      prev = t;
+      t = t.replace(/(-[^\n-]{4,}?)-(?=[^\n-])/g, "$1\n-");
+    }
+    return t.replace(/\n{3,}/g, "\n\n");
+  });
 }
 
 function normalizeMarkdownBulletLines(text: string): string {
@@ -105,6 +126,23 @@ export function normalizeAssistantMarkdown(text: string): string {
   t = t.replace(/\|\s*×\s*100\s*%/g, " ×100%");
   t = t.replace(/^结论(?=[^\n#])/m, "## 结论\n\n");
   t = t.replace(/([。；;！!?])(#{2,4})(\S)/g, "$1\n\n$2 $3");
+  // 中文/正文后紧贴 ## 标题（汇报复述常见粘连）
+  t = t.replace(/([^\n#])(#{2,4}\s*)/g, "$1\n\n$2");
+  t = t.replace(/(#{2,4}[^\n]+?)(?=#{2,4}\s*)/g, "$1\n\n");
+  // 汇报节标题与正文/下一节粘连：## 问题与风险无**跨期/待办**
+  t = t.replace(
+    /(#{2,4}\s*(?:本期进展|问题与风险|跨期\/待办|备注|需协助))([^\n#])/g,
+    "$1\n\n$2",
+  );
+  t = t.replace(
+    /(无)\s*\*\*(跨期\/待办|本期进展|问题与风险|备注|需协助)\*\*/g,
+    "$1\n\n## $2",
+  );
+  // 仅拆同行「## 本期进展-正文」；禁止 \s 跨行吞掉下一行合法 `- ` 列表符
+  t = t.replace(
+    /(#{2,4}[ \t]*本期进展)[ \t]*[-—–][ \t]*/g,
+    "$1\n\n",
+  );
   t = t.replace(/([\u4e00-\u9fff\）\)])(\|)/g, "$1\n\n|");
   t = t.replace(/([。；;！!?])(\d+\.\s+)/g, "$1\n\n$2");
   t = t.replace(/(\|\s*—\s*\|)\s*(结论)/g, "$1\n\n\n### $2");

@@ -1,4 +1,4 @@
-"""人员结构浏览器实测矩阵（竞品财报25 · finance_test）。
+"""人员结构浏览器实测矩阵（竞品财报25 · fin_pro01_member01）。
 
 规制：specs/plans/1.2.3.c-personnel-browser-testing.md
 与 42 条财务矩阵独立报告：finance_matrix_personnel_browser_report.json

@@ -102,14 +102,48 @@ class Settings(BaseSettings):
         """对话/解读/流程文档等「聊天类」能力是否可用（OpenAI 兼容 或 回退 Ollama）。"""
         return self.llm_chat_configured or self.ollama_configured
 
-    # 飞书（流程文档同步）：未配置则同步飞书不可用
+    # 飞书（流程文档同步 + 1.2.4.b 汇报定稿镜像）：未配置则同步飞书不可用 / skipped
     feishu_app_id: Optional[str] = None
     feishu_app_secret: Optional[str] = None
     feishu_doc_folder_token: Optional[str] = None  # 可选，创建文档时放入的文件夹
+    # submit 扩可见：逗号分隔 open_id（管理层阅读镜像）；空则仅记审计、不调权限 API
+    feishu_management_open_ids: Optional[str] = None
+
+    # 1.2.4.c 财务汇报专用飞书 bot（与云文档可用同一 App，或独立 App；凭证勿提交 Git）
+    feishu_bot_app_id: Optional[str] = None
+    feishu_bot_app_secret: Optional[str] = None
+    # websocket（唯一允许）| disabled；禁止 webhook 公网入站
+    feishu_connection_mode: str = "disabled"
+    # 到期轻推：到期前 N 天；每事项每天最多 1 条（基线 N=1）
+    feishu_due_push_days_before: int = 1
+    feishu_due_push_enabled: bool = False
+    # 汇报助理深链（到期轻推 CTA）：须为可打开的绝对 URL，
+    # 如 https://<host>/ai-interaction?view=report；相对路径或未设时轻推只提示站内导航文案。
+    # Bot 写报对话回复不再附此深链（效果差；用户自行打开 AI内网）。
+    feishu_report_assistant_url: Optional[str] = None
+    # Bot 异步 scoped Hermes 超时（秒）；默认 90
+    feishu_bot_hermes_timeout_s: int = 90
+    # 长连接 Gateway → POST /api/admin/feishu/bot/event 的内网服务令牌（Bearer）；
+    # 未设时仅接受 admin JWT。开发机可与 AUTH_SECRET 分开配置，勿提交 Git。
+    feishu_bot_event_token: Optional[str] = None
+    # Gateway 转发目标（本机 backend）；脚本默认 http://127.0.0.1:8000
+    feishu_ws_forward_base_url: Optional[str] = None
 
     @property
     def feishu_configured(self) -> bool:
         return bool(self.feishu_app_id and self.feishu_app_secret)
+
+    @property
+    def feishu_bot_configured(self) -> bool:
+        aid = (self.feishu_bot_app_id or self.feishu_app_id or "").strip()
+        sec = (self.feishu_bot_app_secret or self.feishu_app_secret or "").strip()
+        return bool(aid and sec)
+
+    @property
+    def feishu_bot_app_credentials(self) -> tuple[str, str]:
+        aid = (self.feishu_bot_app_id or self.feishu_app_id or "").strip()
+        sec = (self.feishu_bot_app_secret or self.feishu_app_secret or "").strip()
+        return aid, sec
 
     # Docling：local=本进程 CLI（开发机）；http=独立 sidecar（Docker 生产推荐）
     docling_mode: str = "local"
@@ -168,6 +202,9 @@ class Settings(BaseSettings):
     kb_evidence_chunk_max_chars: int = 15000
     # True：带 kb_scope 的 /api/agent/chat/stream 须带 X-Agent-Run-Id（防 Hermes loopback 重放）
     agent_require_run_id: bool = False
+    # 汇报助理专用 KB（逗号分隔 id）；未配置则 assistant=report 时空 scope、跳过 prefetch
+    work_report_kb_folder_ids: Optional[str] = None
+    work_report_kb_collection_ids: Optional[str] = None
 
     # Hermes / Agent 发给 Gateway 的对话历史窗口（防多轮 token 线性膨胀）
     hermes_chat_history_max_turns: int = 16  # 最近 N 轮 user(+assistant)；0=不按轮次裁

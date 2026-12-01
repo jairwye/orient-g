@@ -694,6 +694,36 @@ def init_kb_documents_tables() -> None:
         CREATE INDEX IF NOT EXISTS ix_contract_ledger_tenant_created
         ON contract_ledger (tenant_id, created_at DESC)
         """,
+        """
+        CREATE TABLE IF NOT EXISTS work_report_index (
+            report_id TEXT PRIMARY KEY,
+            tenant_id TEXT NOT NULL,
+            doc_id TEXT,
+            owner_username TEXT NOT NULL,
+            report_kind TEXT NOT NULL,
+            period TEXT NOT NULL DEFAULT '',
+            department_id TEXT,
+            status TEXT NOT NULL DEFAULT 'draft',
+            title TEXT NOT NULL DEFAULT '',
+            body_md TEXT NOT NULL DEFAULT '',
+            submitted_at TIMESTAMP,
+            submitted_by TEXT,
+            feishu_document_id TEXT,
+            feishu_url TEXT,
+            feishu_sync_status TEXT,
+            finalized_at TIMESTAMP,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+        """,
+        """
+        CREATE INDEX IF NOT EXISTS ix_work_report_index_tenant_owner
+        ON work_report_index (tenant_id, owner_username, created_at DESC)
+        """,
+        """
+        CREATE INDEX IF NOT EXISTS ix_work_report_index_tenant_status
+        ON work_report_index (tenant_id, status, report_kind)
+        """,
     ]
     with engine.connect() as conn:
         for sql in create_sql:

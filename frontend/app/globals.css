@@ -181,3 +181,22 @@ body {
 .chat-panel-scroll::-webkit-scrollbar-thumb:hover {
   background: rgba(113, 113, 122, 0.38);
 }
+
+/* Composer textarea：封顶后才滚动；细条、无 stable gutter（避免一溢出就占宽） */
+.composer-textarea-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(113, 113, 122, 0.32) transparent;
+}
+.composer-textarea-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+.composer-textarea-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.composer-textarea-scroll::-webkit-scrollbar-thumb {
+  background: rgba(113, 113, 122, 0.28);
+  border-radius: 9999px;
+}
+.composer-textarea-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(113, 113, 122, 0.45);
+}

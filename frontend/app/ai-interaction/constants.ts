@@ -1,5 +1,8 @@
 // ai-interaction 页面的常量定义（从 page.tsx 提取以减少单文件体积）
 export const SESSIONS_LS_KEY = "orientg.ai_interaction.sessions.v1";
+/** 汇报助理对话历史（与智能体 sessions 隔离，避免互相覆盖） */
+export const REPORT_ASSISTANT_SESSIONS_LS_KEY =
+  "orientg.ai_interaction.report_assistant.sessions.v1";
 export const SKILL_CONFIGS_LS_KEY = "orientg.ai_interaction.skill_configs.v1";
 export const TOOL_CONFIGS_LS_KEY = "orientg.ai_interaction.tool_configs.v1";
 export const WORKFLOW_CONFIGS_LS_KEY = "orientg.ai_interaction.workflow_configs.v1";

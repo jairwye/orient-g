@@ -30,7 +30,7 @@ class HermesResponseProbe:
     )
 
 
-# 竞品财报25 · finance_test · folder f_6f3638e4513f492c9610ddb5dda77c20
+# 竞品财报25 · fin_pro01_member01 · folder f_6f3638e4513f492c9610ddb5dda77c20
 HERMES_RESPONSE_PROBES: tuple[HermesResponseProbe, ...] = (
     HermesResponseProbe(
         probe_id="P1",

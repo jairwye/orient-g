@@ -410,11 +410,13 @@ docker compose exec caddy caddy fmt --overwrite /etc/caddy/Caddyfile
 
 ### 测试账号（用于权限覆盖面验证）
 
-以下账号用于覆盖部门成员/部门负责人/项目成员/项目负责人及 Multi* 组合场景（默认密码以管理后台实际创建为准）：
+命名规则与完整维护清单（含明文开发密码）见 [`docs/test-accounts.md`](docs/test-accounts.md)（新测试前先查表，勿随意建号）。
 
-- `u_fin_1`：财务部成员
-- `u_rd_1`：研发部成员
-- `u_proj2_1`：proj2 项目成员
-- `u_rd_lead`：研发部负责人
-- `u_proj3_member`：proj3 项目成员
-- `u_proj3_lead`：proj3 项目负责人
+格式：`{部门缩写}_{proNN}_{memberNN|leadNN}`（默认项目号 `pro01`）。以下用于覆盖部门成员/部门负责人/项目成员/项目负责人及 Multi* 组合场景（开发库统一密码见该文档，默认 `FinanceTest!2026`）：
+
+- `fin_pro01_member01` / `fin_pro01_member02`：财务部成员（SOP / ACL 第二户）
+- `rd_pro01_member01`：研发部成员
+- `rd_pro01_lead01`：研发部负责人
+- `rd_pro02_member01`：proj2 项目成员
+- `rd_pro03_member01`：proj3 项目成员
+- `rd_pro03_lead01`：proj3 项目负责人

@@ -490,7 +490,7 @@ Orient-G Agent 经 `backend/services/hermes_client.py` 调用 Hermes Gateway `PO
 | MCP 无 orientg 工具 | 检查 `mcp_servers`、Python 路径、`cwd`、容器名（生产） |
 | Gateway 500 `No LLM provider configured` | `/opt/data/config.yaml` 缺 `model.provider: custom` 与 `base_url`；见 §3.4.1 |
 | Gateway 502 / upstream 401 `Invalid API Key` | Hermes 的 `api_key` 与 `:28800` 网关要求不一致；对齐 `LLM_API_KEY` → `/opt/data/.env` 的 `OPENAI_API_KEY` |
-| KB deny | 用 `finance_test` 或确认对 `c_finance_public_1` 有读权限 |
+| KB deny | 用 `fin_pro01_member01` 或确认对 `c_finance_public_1` 有读权限 |
 | mock 通过但 Hermes 失败 | mock 不是产品链路；按 §2 / §3 同一架构验收 |
 | 开发/生产两套方案？ | 只有 §0 一条链路；§6 是单元测试加速器 |
 | 页面看不到 Hermes 调工具？ | 确认 Gateway 版本支持 `hermes.tool.progress`；跑 `test_hermes_stream.py`；标准/深度模式非 fast |

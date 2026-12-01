@@ -11,6 +11,7 @@ uploads/
 .venv/
 .node/
 # 前端依赖与构建产物（由 package.json 与 npm install / npm run build 复现）
+node_modules/
 frontend/node_modules/
 frontend/.next/
 frontend/tsconfig.tsbuildinfo

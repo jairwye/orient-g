@@ -22,6 +22,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ClipboardList,
   FileText,
   Folder,
   History,
@@ -66,7 +67,8 @@ import {
   assistantMessageBubbleWrapClass,
   assistantMessageRowClass,
 } from "./agentLayoutUtils";
-import { normalizeAgentDisplayText, UI_AGENT } from "../lib/ui_labels";
+import { normalizeAgentDisplayText, UI_AGENT, UI_REPORT_ASSISTANT } from "../lib/ui_labels";
+import { useAuth } from "../contexts/AuthContext";
 import { MarkdownBubble } from "./MarkdownBubble";
 import TypingIndicator from "./TypingIndicator";
 import type {
@@ -107,6 +109,29 @@ import {
   workflowStatusUiClass,
   type ResolvedQuickWorkflowPick,
 } from "./workflowQuickPicks";
+import {
+  WORK_REPORT_QUICK_PICKS,
+  WORK_REPORT_QUICK_PICKS_DEMOTED,
+  type WorkReportQuickPick,
+} from "./workReportQuickPicks";
+import { extractWorkReportPublicCard } from "./workReportPublicCard";
+import WorkReportResultCard from "./WorkReportResultCard";
+import ReportAssistantPanel from "./ReportAssistantPanel";
+import AiPanelHeaderBar from "./AiPanelHeaderBar";
+import {
+  deleteReportAssistantSession,
+  listReportSidebarStubs,
+  type ReportSidebarStub,
+} from "./reportAssistantSessions";
+import {
+  COMPOSER_DOCK_CLASS,
+  COMPOSER_INNER_CLASS,
+  COMPOSER_SHELL_CLASS,
+  COMPOSER_TEXTAREA_CLASS,
+  adjustComposerTextareaHeight,
+} from "./composerChrome";
+
+const WORK_REPORT_SKILL_ID = "skill.finance.work_report.v1";
 
 /** 内置工作流与 localStorage 合并：新条目插入，同 id 以本地覆盖字段 */
 function mergeConfigById<T extends { id: string }>(builtins: T[], saved: T[] | null | undefined): T[] {
@@ -132,8 +157,22 @@ function sessionCreatedAt(s: ChatSession): number {
 }
 
 /** 历史列表固定按创建时间排序，不用 updated_at（避免仅切换会话就顶到最上） */
-function sessionModeOf(s: ChatSession): "chat" | "agent" {
-  return s.session_mode === "agent" ? "agent" : "chat";
+function sessionModeOf(s: ChatSession): "chat" | "agent" | "report" {
+  if (s.session_mode === "agent") return "agent";
+  if (s.session_mode === "report") return "report";
+  return "chat";
+}
+
+/**
+ * 无用户消息且无附件：空白草稿可留在内存，但不进「历史对话」、不落盘。
+ * 仅有助手占位/空数组仍视为 blank。
+ */
+function isBlankSession(s: Pick<ChatSession, "messages" | "attachments">): boolean {
+  const hasUser = (s.messages || []).some(
+    (m) => m.role === "user" && (m.content || "").trim(),
+  );
+  const atts = s.attachments;
+  return !hasUser && (!atts || atts.length === 0);
 }
 
 function compareSessionsForList(a: ChatSession, b: ChatSession): number {
@@ -225,12 +264,18 @@ function uploadMyDocumentWithProgress(
   });
 }
 
+type LeftView = "chat" | "workspace" | "agent" | "report_assistant";
+
 export default function AiInteractionPage() {
   const sp = useSearchParams();
+  const { view_business_dashboard, is_admin } = useAuth();
+  /** 财务 + 管理层（与经营数据可见性同源）；管理员亦可。 */
+  const canUseReportAssistant = Boolean(view_business_dashboard || is_admin);
   const scopeHydratedRef = useRef(false);
   const sessionsHydratedRef = useRef(false);
-  const [activeLeftView, setActiveLeftView] = useState<"chat" | "workspace" | "agent">("chat");
+  const [activeLeftView, setActiveLeftView] = useState<LeftView>("chat");
   const [workspaceTab, setWorkspaceTab] = useState<"knowledge" | "pdf_packages" | "prompts" | "skills" | "tools" | "workflows">("knowledge");
+  const [showDemotedWorkReportPicks, setShowDemotedWorkReportPicks] = useState(false);
   const [startAreaHint, setStartAreaHint] = useState<string | null>(null);
   const [sessionMenuOpenId, setSessionMenuOpenId] = useState<string | null>(null);
   const [historySidebarExpanded, setHistorySidebarExpanded] = useState(false);
@@ -271,6 +316,12 @@ export default function AiInteractionPage() {
   }, [agentMode, agentKbWriteUiEnabled]);
   const lastChatSessionIdRef = useRef<string | null>(null);
   const lastAgentSessionIdRef = useRef<string | null>(null);
+  /** 空白草稿元数据：active 视图可用，有实质内容前不入 sessions / 历史对话 */
+  const draftSessionMetaRef = useRef<{
+    id: string;
+    mode: "chat" | "agent";
+    created_at: number;
+  } | null>(null);
   const pendingAgentFromUrlRef = useRef(false);
   const [llmModelLabel, setLlmModelLabel] = useState("");
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
@@ -310,12 +361,21 @@ export default function AiInteractionPage() {
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
 
+  /** 侧栏点选汇报历史时，交给 ReportAssistantPanel 恢复该会话 */
+  const [reportRestoreSessionId, setReportRestoreSessionId] = useState<string | null>(null);
+  /** 侧栏点「汇报助理」时递增，强制面板挂载为空白新会话（不续上次） */
+  const [reportEntryNonce, setReportEntryNonce] = useState(0);
+
   // Persist sessions to localStorage as a side-effect of state changes.
   // Keeping persistence out of the state-update path avoids update loops.
+  // 汇报 stub 权威在 report_assistant.sessions；勿写入智能体 SESSIONS_LS_KEY。
   useEffect(() => {
     if (!sessionsHydratedRef.current) return;
+    const persistable = sessions.filter(
+      (s) => sessionModeOf(s) !== "report" && !isBlankSession(s),
+    );
     // 防御：若读取阶段异常导致 sessions 为空，避免把现有 localStorage 覆盖成 []
-    if (sessions.length === 0) {
+    if (persistable.length === 0) {
       try {
         const existing = localStorage.getItem(SESSIONS_LS_KEY);
         if (existing && existing.trim() && existing.trim() !== "[]") return;
@@ -324,7 +384,7 @@ export default function AiInteractionPage() {
       }
     }
     try {
-      localStorage.setItem(SESSIONS_LS_KEY, JSON.stringify(sessions));
+      localStorage.setItem(SESSIONS_LS_KEY, JSON.stringify(persistable));
     } catch {
       // ignore
     }
@@ -335,21 +395,24 @@ export default function AiInteractionPage() {
       if (activeSessionId) {
         const cur = sessions.find((s) => s.id === activeSessionId);
         if (cur && sessionModeOf(cur) === mode) return { id: activeSessionId, isNew: false };
+        // 内存空白草稿：复用 id，等首条内容由 sync effect upsert 进历史
+        const draft = draftSessionMetaRef.current;
+        if (!cur && draft && draft.id === activeSessionId && draft.mode === mode) {
+          return { id: activeSessionId, isNew: false };
+        }
+        if (
+          !cur &&
+          ((mode === "agent" && lastAgentSessionIdRef.current === activeSessionId) ||
+            (mode === "chat" && lastChatSessionIdRef.current === activeSessionId))
+        ) {
+          return { id: activeSessionId, isNew: false };
+        }
       }
       const id = `s_${Date.now()}_${Math.random().toString(16).slice(2)}`;
       const now = Date.now();
-      const s: ChatSession = {
-        id,
-        title: mode === "agent" ? UI_AGENT.newSessionTitle : "新对话",
-        session_mode: mode,
-        created_at: now,
-        updated_at: now,
-        messages: [],
-        attachments: [],
-        hermes_session_id: null,
-      };
+      draftSessionMetaRef.current = { id, mode, created_at: now };
       setActiveSessionId(id);
-      setSessions((prev) => [s, ...prev]);
+      // 不写入 sessions：空白草稿不进「历史对话」
       setMessages([]);
       setHermesSessionId(null);
       setComposerAttachments([]);
@@ -441,6 +504,12 @@ export default function AiInteractionPage() {
 
   const isAgentView = activeLeftView === "agent";
   const isConversationView = activeLeftView === "chat" || isAgentView;
+
+  useEffect(() => {
+    if (activeLeftView === "report_assistant" && !canUseReportAssistant) {
+      setActiveLeftView("chat");
+    }
+  }, [activeLeftView, canUseReportAssistant]);
   const panelMessages = messages;
   const panelLoading = isAgentView ? agentLoading : chatLoading;
 
@@ -669,11 +738,18 @@ export default function AiInteractionPage() {
     if (view === "agent") {
       pendingAgentFromUrlRef.current = true;
       replaceConsumedParams(["view"]);
+    } else if (view === "report" || view === "report_assistant") {
+      if (canUseReportAssistant) {
+        setActiveLeftView("report_assistant");
+        const sid = (sp.get("session") || "").trim();
+        if (sid) setReportRestoreSessionId(sid);
+      }
+      replaceConsumedParams(["view", "session"]);
     } else if ((view === "chat" || consumed) && !tab) {
       // 如果 URL 明确指定 view=chat，或带入 scope/doc_ids，优先回到聊天界面
       setActiveLeftView("chat");
     }
-  }, [loading, sp, replaceConsumedParams]);
+  }, [loading, sp, replaceConsumedParams, canUseReportAssistant]);
 
   // 用户调整范围后写回胶囊（hydrate 之后）
   useEffect(() => {
@@ -769,7 +845,11 @@ export default function AiInteractionPage() {
                     start_area_hint?: unknown;
                   };
                   const sessionMode =
-                    wf.session_mode === "agent" || wf.session_mode === "chat" ? wf.session_mode : "chat";
+                    wf.session_mode === "agent" ||
+                    wf.session_mode === "chat" ||
+                    wf.session_mode === "report"
+                      ? wf.session_mode
+                      : "chat";
                   const updatedAt = typeof obj.updated_at === "number" ? obj.updated_at : Date.now();
                   const rawCreated = (obj as { created_at?: unknown }).created_at;
                   const createdAt = typeof rawCreated === "number" ? rawCreated : updatedAt;
@@ -797,32 +877,55 @@ export default function AiInteractionPage() {
                     start_area_hint: typeof wf.start_area_hint === "string" ? wf.start_area_hint : null,
                   } satisfies ChatSession;
                 })
-                .sort(compareSessionsForList);
-              setSessions(cleaned);
-              if (cleaned.length) {
-                for (const s of cleaned) {
+                // 剔除空白草稿与旧 LS report stub（汇报改从专属 store 合并）
+                .filter((s) => sessionModeOf(s) !== "report" && !isBlankSession(s));
+              const reportStubs = listReportSidebarStubs().map(
+                (stub: ReportSidebarStub) =>
+                  ({
+                    id: stub.id,
+                    title: stub.title,
+                    session_mode: "report" as const,
+                    created_at: stub.created_at,
+                    updated_at: stub.updated_at,
+                    messages: [],
+                  }) satisfies ChatSession,
+              );
+              const merged = [...cleaned, ...reportStubs].sort(compareSessionsForList);
+              setSessions(merged);
+              // 仅填充历史列表与 last* ref；不自动续聊——恢复只走「历史对话」点选 / URL session=
+              if (merged.length) {
+                for (const s of merged) {
                   if (sessionModeOf(s) === "agent") lastAgentSessionIdRef.current = s.id;
-                  else lastChatSessionIdRef.current = s.id;
+                  else if (sessionModeOf(s) === "chat") lastChatSessionIdRef.current = s.id;
                 }
-                const s0 =
-                  cleaned.find((s) => sessionModeOf(s) === "chat") ?? cleaned[0];
-                setActiveSessionId(s0.id);
-                setMessages(s0.messages);
-                setHermesSessionId(s0.hermes_session_id ?? null);
-                const att0 = (s0.attachments as ComposerAttachment[] | undefined) ?? [];
-                setComposerAttachments(att0);
-                setDataParseSessionId(activeExcelParseSessionId(att0) ?? s0.data_parse_session_id ?? null);
-                excelParseSidRef.current =
-                  activeExcelParseSessionId(att0) ??
-                  (typeof s0.data_parse_session_id === "string" ? s0.data_parse_session_id : null) ??
-                  null;
-                setActiveWorkflowId(s0.active_workflow_id ?? null);
-                setEnabledSkills(Array.isArray(s0.enabled_skills) ? [...s0.enabled_skills] : []);
-                setEnabledTools(Array.isArray(s0.enabled_tools) ? [...s0.enabled_tools] : []);
-                setEnabledPromptIds(Array.isArray(s0.enabled_prompt_ids) ? [...s0.enabled_prompt_ids] : []);
-                setStartAreaHint(s0.start_area_hint ?? null);
               }
+            } else {
+              const reportStubs = listReportSidebarStubs().map(
+                (stub: ReportSidebarStub) =>
+                  ({
+                    id: stub.id,
+                    title: stub.title,
+                    session_mode: "report" as const,
+                    created_at: stub.created_at,
+                    updated_at: stub.updated_at,
+                    messages: [],
+                  }) satisfies ChatSession,
+              );
+              if (reportStubs.length) setSessions(reportStubs.sort(compareSessionsForList));
             }
+          } else {
+            const reportStubs = listReportSidebarStubs().map(
+              (stub: ReportSidebarStub) =>
+                ({
+                  id: stub.id,
+                  title: stub.title,
+                  session_mode: "report" as const,
+                  created_at: stub.created_at,
+                  updated_at: stub.updated_at,
+                  messages: [],
+                }) satisfies ChatSession,
+            );
+            if (reportStubs.length) setSessions(reportStubs.sort(compareSessionsForList));
           }
         } catch {
           // ignore
@@ -916,10 +1019,7 @@ export default function AiInteractionPage() {
   const composerUploading = useMemo(() => composerAttachments.some((a) => a.phase === "uploading"), [composerAttachments]);
 
   const adjustTextareaHeight = useCallback(() => {
-    const el = textareaRef.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.min(320, Math.max(48, el.scrollHeight))}px`;
+    adjustComposerTextareaHeight(textareaRef.current);
   }, []);
 
   useEffect(() => {
@@ -1160,7 +1260,10 @@ export default function AiInteractionPage() {
   );
 
   const sortedSessionsForSidebar = useMemo(
-    () => [...sessions].sort(compareSessionsForList),
+    () =>
+      [...sessions]
+        .filter((s) => sessionModeOf(s) === "report" || !isBlankSession(s))
+        .sort(compareSessionsForList),
     [sessions],
   );
 
@@ -1170,6 +1273,19 @@ export default function AiInteractionPage() {
   }, [sortedSessionsForSidebar, historySidebarExpanded]);
 
   const hasMoreSidebarHistory = sortedSessionsForSidebar.length > SIDEBAR_HISTORY_PREVIEW;
+
+  const handleWorkReportQuickPick = useCallback((it: WorkReportQuickPick) => {
+    setActiveWorkflowId(null);
+    setDataParseSessionId(null);
+    setEnabledPromptIds([]);
+    setEnabledTools([]);
+    setEnabledSkills((prev) =>
+      prev.includes(WORK_REPORT_SKILL_ID) ? prev : [...prev, WORK_REPORT_SKILL_ID],
+    );
+    const p = (it.prompt || "").trim();
+    if (p) setChatInput((prev) => (prev ? `${prev}\n${p}` : p));
+    if (it.subtitle) setStartAreaHint(it.subtitle);
+  }, []);
 
   const handleQuickWorkflowPick = useCallback(
     (it: ResolvedQuickWorkflowPick, options?: { toggleIfActive?: boolean }) => {
@@ -1504,6 +1620,7 @@ export default function AiInteractionPage() {
           citations?: Citation[];
           chart_spec?: Record<string, unknown> | null;
           table_spec?: { columns: string[]; rows: string[][] } | null;
+          public_card?: ChatMessage["public_card"];
           agentMeta?: AgentMeta;
         } = {};
         let gotDone = false;
@@ -1796,6 +1913,7 @@ export default function AiInteractionPage() {
                   chart_spec: (evt.chart_spec as Record<string, unknown> | null) ?? null,
                   table_spec:
                     (evt.table_spec as { columns: string[]; rows: string[][] } | null) ?? null,
+                  public_card: extractWorkReportPublicCard(evt),
                   agentMeta,
                 };
                 if (!gotDelta && typeof evt.reply === "string" && evt.reply.trim()) {
@@ -1846,6 +1964,7 @@ export default function AiInteractionPage() {
               citations: (doneMeta.citations ?? last.citations) as Citation[] | undefined,
               chart_spec: doneMeta.chart_spec ?? last.chart_spec ?? null,
               table_spec: doneMeta.table_spec ?? last.table_spec ?? null,
+              public_card: doneMeta.public_card ?? last.public_card ?? null,
               appendMetaTrace: Boolean(agentMeta && gotDone),
             });
           }
@@ -2060,11 +2179,9 @@ export default function AiInteractionPage() {
     const streaming = agentLoading || chatLoading;
     const justFinishedStreaming = panelStreamingRef.current && !streaming;
     panelStreamingRef.current = streaming;
-    if (streaming) return;
 
-    const delayMs = justFinishedStreaming ? 0 : 320;
-    const timer = window.setTimeout(() => {
-      const stable = composerAttachments
+    const buildStableAttachments = () =>
+      composerAttachments
         .filter(
           (a): a is ComposerAttachment & { phase: "done" | "error" } =>
             a.phase === "done" || a.phase === "error",
@@ -2080,10 +2197,102 @@ export default function AiInteractionPage() {
           ...(a.kind ? { kind: a.kind } : {}),
           ...(a.dataParseSessionId ? { dataParseSessionId: a.dataParseSessionId } : {}),
         }));
+
+    const upsertDraftIfNeeded = () => {
+      if (activeLeftView === "report_assistant") return;
+      const snapshotMessages = messagesRef.current;
+      const stable = buildStableAttachments();
+      if (isBlankSession({ messages: snapshotMessages, attachments: stable })) return;
+      setSessions((prev) => {
+        if (!activeSessionId || prev.some((s) => s.id === activeSessionId)) return prev;
+        const draft = draftSessionMetaRef.current;
+        const mode: "chat" | "agent" =
+          draft?.id === activeSessionId
+            ? draft.mode
+            : activeLeftView === "agent"
+              ? "agent"
+              : "chat";
+        const created_at =
+          draft?.id === activeSessionId ? draft.created_at : Date.now();
+        const defaultTitle = mode === "agent" ? UI_AGENT.newSessionTitle : "新对话";
+        const firstUser = snapshotMessages.find((m) => m.role === "user")?.content?.trim();
+        const next: ChatSession = {
+          id: activeSessionId,
+          title: firstUser ? firstUser.slice(0, 20) : defaultTitle,
+          session_mode: mode,
+          created_at,
+          updated_at: Date.now(),
+          messages: snapshotMessages,
+          attachments: stable,
+          hermes_session_id: mode === "agent" ? hermesSessionId : null,
+          data_parse_session_id: dataParseSessionId,
+          active_workflow_id: activeWorkflowId,
+          enabled_skills: [...enabledSkills],
+          enabled_tools: [...enabledTools],
+          enabled_prompt_ids: [...enabledPromptIds],
+          start_area_hint: startAreaHint,
+        };
+        return [
+          next,
+          ...prev.filter((x) => !(sessionModeOf(x) === mode && isBlankSession(x))),
+        ];
+      });
+    };
+
+    // 流式中也立即把首条内容 upsert 进历史；已有条目仍等流结束再写回
+    if (streaming) {
+      upsertDraftIfNeeded();
+      return;
+    }
+
+    const delayMs = justFinishedStreaming ? 0 : 320;
+    const timer = window.setTimeout(() => {
+      const stable = buildStableAttachments();
       const snapshotMessages = messagesRef.current;
       setSessions((prev) => {
+        if (!activeSessionId || activeLeftView === "report_assistant") return prev;
         const idx = prev.findIndex((s) => s.id === activeSessionId);
-        if (idx < 0) return prev;
+        const blank = isBlankSession({
+          messages: snapshotMessages,
+          attachments: stable,
+        });
+
+        // 空白草稿不入历史；首条用户消息 / 附件时 upsert
+        if (idx < 0) {
+          if (blank) return prev;
+          const draft = draftSessionMetaRef.current;
+          const mode: "chat" | "agent" =
+            draft?.id === activeSessionId
+              ? draft.mode
+              : activeLeftView === "agent"
+                ? "agent"
+                : "chat";
+          const created_at =
+            draft?.id === activeSessionId ? draft.created_at : Date.now();
+          const defaultTitle = mode === "agent" ? UI_AGENT.newSessionTitle : "新对话";
+          const firstUser = snapshotMessages.find((m) => m.role === "user")?.content?.trim();
+          const next: ChatSession = {
+            id: activeSessionId,
+            title: firstUser ? firstUser.slice(0, 20) : defaultTitle,
+            session_mode: mode,
+            created_at,
+            updated_at: Date.now(),
+            messages: snapshotMessages,
+            attachments: stable,
+            hermes_session_id: mode === "agent" ? hermesSessionId : null,
+            data_parse_session_id: dataParseSessionId,
+            active_workflow_id: activeWorkflowId,
+            enabled_skills: [...enabledSkills],
+            enabled_tools: [...enabledTools],
+            enabled_prompt_ids: [...enabledPromptIds],
+            start_area_hint: startAreaHint,
+          };
+          return [
+            next,
+            ...prev.filter((x) => !(sessionModeOf(x) === mode && isBlankSession(x))),
+          ];
+        }
+
         const current = prev[idx];
         const defaultTitle = sessionModeOf(current) === "agent" ? UI_AGENT.newSessionTitle : "新对话";
         const title =
@@ -2107,6 +2316,10 @@ export default function AiInteractionPage() {
           current.start_area_hint === startAreaHint
         ) {
           return prev;
+        }
+        // 已在列表的条目若又变回空白（极少见），从历史移除
+        if (blank && sessionModeOf(current) !== "report") {
+          return prev.filter((s) => s.id !== activeSessionId);
         }
         const next: ChatSession = {
           ...current,
@@ -2132,6 +2345,7 @@ export default function AiInteractionPage() {
     messages,
     composerAttachments,
     activeSessionId,
+    activeLeftView,
     dataParseSessionId,
     activeWorkflowId,
     enabledSkills,
@@ -2146,15 +2360,7 @@ export default function AiInteractionPage() {
   const startNewChat = () => {
     const id = `s_${Date.now()}_${Math.random().toString(16).slice(2)}`;
     const now = Date.now();
-    const s: ChatSession = {
-      id,
-      title: "新对话",
-      session_mode: "chat",
-      created_at: now,
-      updated_at: now,
-      messages: [],
-      attachments: [],
-    };
+    draftSessionMetaRef.current = { id, mode: "chat", created_at: now };
     setActiveSessionId(id);
     lastChatSessionIdRef.current = id;
     setMessages([]);
@@ -2171,22 +2377,14 @@ export default function AiInteractionPage() {
     setSelectedCollectionIds([]);
     setSelectedTableIds([]);
     setSelectedFolderIds([]);
-    setSessions((prev) => [s, ...prev]);
+    // 空白草稿不进历史；顺带清掉残留空 chat 条目
+    setSessions((prev) => prev.filter((x) => !(sessionModeOf(x) === "chat" && isBlankSession(x))));
   };
 
   const startNewAgentSession = () => {
     const id = `s_${Date.now()}_${Math.random().toString(16).slice(2)}`;
     const now = Date.now();
-    const s: ChatSession = {
-      id,
-      title: UI_AGENT.newSessionTitle,
-      session_mode: "agent",
-      hermes_session_id: null,
-      created_at: now,
-      updated_at: now,
-      messages: [],
-      attachments: [],
-    };
+    draftSessionMetaRef.current = { id, mode: "agent", created_at: now };
     setActiveSessionId(id);
     lastAgentSessionIdRef.current = id;
     setMessages([]);
@@ -2200,29 +2398,93 @@ export default function AiInteractionPage() {
     setEnabledTools([]);
     setEnabledPromptIds([]);
     setStartAreaHint(null);
-    setSessions((prev) => [s, ...prev]);
+    // 空白草稿仅留在内存；去掉历史里残留的空智能体条目
+    setSessions((prev) => prev.filter((x) => !(sessionModeOf(x) === "agent" && isBlankSession(x))));
   };
 
-  /** 侧栏「智能体」：始终开新智能体会话，不复用历史。 */
-  const openNewAgentConversation = useCallback(() => {
-    startNewAgentSession();
-    setActiveLeftView("agent");
-    setChatInput("");
-    setUploadHint(null);
+  const syncReportSessionsIntoSidebar = useCallback((stubs: ReportSidebarStub[]) => {
+    setSessions((prev) => {
+      const nonReport = prev.filter((s) => sessionModeOf(s) !== "report");
+      const prevReport = prev.filter((s) => sessionModeOf(s) === "report");
+      const same =
+        prevReport.length === stubs.length &&
+        stubs.every((stub, i) => {
+          const cur = prevReport.find((s) => s.id === stub.id) || prevReport[i];
+          return (
+            !!cur &&
+            cur.id === stub.id &&
+            cur.title === stub.title &&
+            cur.updated_at === stub.updated_at &&
+            cur.created_at === stub.created_at
+          );
+        });
+      if (same && prevReport.length === stubs.length) return prev;
+      const mapped = stubs.map(
+        (stub) =>
+          ({
+            id: stub.id,
+            title: stub.title,
+            session_mode: "report" as const,
+            created_at: stub.created_at,
+            updated_at: stub.updated_at,
+            messages: [],
+          }) satisfies ChatSession,
+      );
+      return [...nonReport, ...mapped].sort(compareSessionsForList);
+    });
+  }, []);
+
+  const handleReportActiveSessionChange = useCallback((id: string | null) => {
+    if (id) setActiveSessionId(id);
+  }, []);
+
+  const handleReportRestoreConsumed = useCallback(() => {
+    setReportRestoreSessionId(null);
   }, []);
 
   const openSession = useCallback((id: string) => {
-    if (id === activeSessionId) return;
+    if (id === activeSessionId && activeLeftView !== "report_assistant") {
+      const cur = sessions.find((x) => x.id === id);
+      if (cur && sessionModeOf(cur) !== "report") return;
+    }
     const target = sessions.find((x) => x.id === id);
     if (!target) return;
+
+    // 汇报会话：切到汇报助理视图并由面板从专属 store 恢复消息
+    if (sessionModeOf(target) === "report") {
+      setActiveSessionId(id);
+      setReportRestoreSessionId(id);
+      setActiveLeftView("report_assistant");
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set("view", "report");
+        url.searchParams.set("session", id);
+        window.history.replaceState({}, "", url.toString());
+      } catch {
+        /* ignore */
+      }
+      return;
+    }
 
     const leavingId = activeSessionId;
     const snapshotMessages = messagesRef.current;
     const snapshotHermes = hermesSessionIdRef.current;
 
     if (leavingId) {
-      setSessions((prev) =>
-        prev.map((s) => {
+      setSessions((prev) => {
+        const leaving = prev.find((s) => s.id === leavingId);
+        if (leaving && sessionModeOf(leaving) === "report") {
+          return prev;
+        }
+        const leavingBlank =
+          !!leaving &&
+          sessionModeOf(leaving) !== "report" &&
+          snapshotMessages.length === 0 &&
+          ((leaving.attachments?.length ?? 0) === 0);
+        if (leavingBlank) {
+          return prev.filter((s) => s.id !== leavingId);
+        }
+        return prev.map((s) => {
           if (s.id !== leavingId) return s;
           const defaultTitle = sessionModeOf(s) === "agent" ? UI_AGENT.newSessionTitle : "新对话";
           const title =
@@ -2240,13 +2502,27 @@ export default function AiInteractionPage() {
             hermes_session_id:
               sessionModeOf(s) === "agent" ? snapshotHermes : s.hermes_session_id,
           };
-        }),
-      );
+        });
+      });
     }
 
     setActiveSessionId(id);
-    if (sessionModeOf(target) === "agent") lastAgentSessionIdRef.current = id;
-    else lastChatSessionIdRef.current = id;
+    setReportRestoreSessionId(null);
+    if (sessionModeOf(target) === "agent") {
+      lastAgentSessionIdRef.current = id;
+      draftSessionMetaRef.current = {
+        id,
+        mode: "agent",
+        created_at: target.created_at || Date.now(),
+      };
+    } else {
+      lastChatSessionIdRef.current = id;
+      draftSessionMetaRef.current = {
+        id,
+        mode: "chat",
+        created_at: target.created_at || Date.now(),
+      };
+    }
     setMessages(target.messages || []);
     setHermesSessionId(target.hermes_session_id ?? null);
     const att = (target.attachments as ComposerAttachment[] | undefined) ?? [];
@@ -2263,28 +2539,70 @@ export default function AiInteractionPage() {
     setEnabledPromptIds(Array.isArray(target.enabled_prompt_ids) ? [...target.enabled_prompt_ids] : []);
     setStartAreaHint(target.start_area_hint ?? null);
     setActiveLeftView(sessionModeOf(target) === "agent" ? "agent" : "chat");
-  }, [activeSessionId, sessions]);
+  }, [activeSessionId, activeLeftView, sessions]);
 
-  const activateView = useCallback(
-    (view: "chat" | "agent") => {
-      const remembered = view === "agent" ? lastAgentSessionIdRef.current : lastChatSessionIdRef.current;
-      const pick =
-        (remembered && sessions.find((s) => s.id === remembered && sessionModeOf(s) === view)) ||
-        sessions.find((s) => sessionModeOf(s) === view);
-      if (pick) {
-        openSession(pick.id);
-        return;
-      }
-      if (view === "agent") {
-        startNewAgentSession();
-        setActiveLeftView("agent");
-      } else {
-        startNewChat();
-        setActiveLeftView("chat");
-      }
-    },
-    [sessions, openSession]
-  );
+  /** 切到对话/智能体视图：始终开新空会话（历史仅由侧栏点选恢复） */
+  const activateView = useCallback((view: "chat" | "agent") => {
+    if (view === "agent") {
+      startNewAgentSession();
+      setActiveLeftView("agent");
+    } else {
+      startNewChat();
+      setActiveLeftView("chat");
+    }
+  }, []);
+
+  /**
+   * 侧栏「智能体」：每次进入开新空会话（保留历史列表）。
+   * - 已在空白智能体草稿上 → 不重复创建
+   * - 其它情况（含从汇报/工作空间进入、或当前会话已有内容）→ 新建草稿
+   */
+  const openAgentFromSidebar = useCallback(() => {
+    setChatInput("");
+    setUploadHint(null);
+    setReportRestoreSessionId(null);
+
+    const current = activeSessionId ? sessions.find((x) => x.id === activeSessionId) : undefined;
+    const liveMessages = messagesRef.current;
+    const draft = draftSessionMetaRef.current;
+    const liveBlank = isBlankSession({
+      messages: liveMessages,
+      attachments: current?.attachments,
+    });
+    // 内存草稿（尚未 upsert 进历史）或列表中的空智能体条目
+    const onBlankAgentDraft =
+      activeLeftView === "agent" &&
+      liveBlank &&
+      !!activeSessionId &&
+      ((draft?.id === activeSessionId && draft.mode === "agent") ||
+        (!!current && sessionModeOf(current) === "agent"));
+
+    if (onBlankAgentDraft) {
+      setActiveLeftView("agent");
+      return;
+    }
+
+    startNewAgentSession();
+    setActiveLeftView("agent");
+  }, [activeLeftView, activeSessionId, sessions]);
+
+  /**
+   * 侧栏「汇报助理」：每次进入开新空会话；不续上一次。
+   * 恢复仅通过历史对话点选（reportRestoreSessionId）或 URL ?session=。
+   */
+  const openReportFromSidebar = useCallback(() => {
+    setReportRestoreSessionId(null);
+    setReportEntryNonce((n) => n + 1);
+    setActiveLeftView("report_assistant");
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set("view", "report");
+      url.searchParams.delete("session");
+      window.history.replaceState({}, "", url.toString());
+    } catch {
+      /* ignore */
+    }
+  }, []);
 
   useEffect(() => {
     if (loading || !sessionsHydratedRef.current || !pendingAgentFromUrlRef.current) return;
@@ -2294,13 +2612,29 @@ export default function AiInteractionPage() {
 
   const deleteSession = useCallback(
     (id: string) => {
+      const target = sessions.find((s) => s.id === id);
+      if (target && sessionModeOf(target) === "report") {
+        deleteReportAssistantSession(id);
+        setSessions((prev) => prev.filter((s) => s.id !== id));
+        setSessionMenuOpenId((cur) => (cur === id ? null : cur));
+        if (reportRestoreSessionId === id) setReportRestoreSessionId(null);
+        if (activeSessionId === id) {
+          setActiveSessionId(null);
+          setActiveLeftView("report_assistant");
+        }
+        return;
+      }
       setSessions((prev) => prev.filter((s) => s.id !== id));
       setSessionMenuOpenId((cur) => (cur === id ? null : cur));
       if (activeSessionId !== id) return;
       // 删除当前会话：优先切到最新一条，否则新建
       const remaining = sessions.filter((s) => s.id !== id);
       if (remaining.length) {
-        const next = remaining[0];
+        const next = remaining.find((s) => sessionModeOf(s) !== "report") ?? remaining[0];
+        if (sessionModeOf(next) === "report") {
+          openSession(next.id);
+          return;
+        }
         setActiveSessionId(next.id);
         setMessages(next.messages || []);
         const attN = (next.attachments as ComposerAttachment[] | undefined) ?? [];
@@ -2314,7 +2648,7 @@ export default function AiInteractionPage() {
         setEnabledTools(Array.isArray(next.enabled_tools) ? [...next.enabled_tools] : []);
         setEnabledPromptIds(Array.isArray(next.enabled_prompt_ids) ? [...next.enabled_prompt_ids] : []);
         setStartAreaHint(next.start_area_hint ?? null);
-        setActiveLeftView("chat");
+        setActiveLeftView(sessionModeOf(next) === "agent" ? "agent" : "chat");
       } else {
         startNewChat();
         setActiveLeftView("chat");
@@ -2322,7 +2656,7 @@ export default function AiInteractionPage() {
         setStartAreaHint(null);
       }
     },
-    [activeSessionId, sessions]
+    [activeSessionId, sessions, reportRestoreSessionId, openSession]
   );
 
   const handleUploadFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -2482,12 +2816,9 @@ export default function AiInteractionPage() {
     })();
   };
 
-  /** Kimi 式输入卡：空态（居中）与已有消息（贴底）共用同一外壳样式 */
-  const composerShellClass =
-    "w-full rounded-2xl border border-zinc-700/70 bg-zinc-900/50 shadow-[0_12px_40px_rgba(0,0,0,0.42)] ring-1 ring-zinc-800/60 backdrop-blur-sm";
-
+  /** Kimi 式输入卡：空态（居中）与已有消息（贴底）共用同一外壳样式（见 composerChrome） */
   const renderComposer = (variant: "center" | "bottom") => {
-    const boxClass = `${composerShellClass} w-full`;
+    const boxClass = `${COMPOSER_SHELL_CLASS} w-full`;
     /** 贴底输入时菜单向上弹出，避免被屏幕下缘裁切 */
     const popoverPlacementClass =
       variant === "bottom"
@@ -2600,7 +2931,7 @@ export default function AiInteractionPage() {
             }}
             placeholder={taPlaceholder}
             rows={1}
-            className="w-full min-h-[52px] max-h-[320px] resize-none overflow-y-auto border-0 bg-transparent px-3 py-3 text-base text-zinc-200 placeholder:text-zinc-500 focus:outline-none focus:ring-0"
+            className={COMPOSER_TEXTAREA_CLASS}
           />
 
           <div className="flex items-center justify-between gap-3 px-3 pb-3 pt-2">
@@ -3280,9 +3611,9 @@ export default function AiInteractionPage() {
                   suppressNextSessionClickRef.current = false;
                 }, 0);
               }}
-              onClick={() => openNewAgentConversation()}
+              onClick={() => openAgentFromSidebar()}
               className={sidebarRowClass(activeLeftView === "agent")}
-              title={`新建${UI_AGENT.label}对话`}
+              title={UI_AGENT.label}
             >
               <Bot
                 className={[sidebarIconClass, activeLeftView === "agent" ? agentAccent.icon : ""].join(" ")}
@@ -3305,6 +3636,30 @@ export default function AiInteractionPage() {
               <Folder className={sidebarIconClass} aria-hidden />
               <span className="min-w-0 flex-1 truncate">工作空间</span>
             </button>
+            {canUseReportAssistant ? (
+              <button
+                type="button"
+                onMouseDown={() => {
+                  suppressNextSessionClickRef.current = true;
+                  window.setTimeout(() => {
+                    suppressNextSessionClickRef.current = false;
+                  }, 0);
+                }}
+                onClick={() => openReportFromSidebar()}
+                className={sidebarRowClass(activeLeftView === "report_assistant")}
+                title={UI_REPORT_ASSISTANT.label}
+                data-testid="nav-report-assistant"
+              >
+                <ClipboardList
+                  className={[
+                    sidebarIconClass,
+                    activeLeftView === "report_assistant" ? agentAccent.icon : "",
+                  ].join(" ")}
+                  aria-hidden
+                />
+                <span className="min-w-0 flex-1 truncate">{UI_REPORT_ASSISTANT.label}</span>
+              </button>
+            ) : null}
             <div className={sidebarRowClass(false)} aria-label="历史对话">
               <History className={sidebarIconClass} aria-hidden />
               <span className="min-w-0 flex-1 truncate">历史对话</span>
@@ -3312,14 +3667,19 @@ export default function AiInteractionPage() {
           </nav>
 
           <div className={historySessionsIndentClass} role="list" aria-label="历史会话列表">
-            {sessions.length === 0 ? (
+            {sortedSessionsForSidebar.length === 0 ? (
               <div className="py-2.5 pl-3 pr-2 text-left text-sm leading-relaxed text-zinc-600">
                 {UI_AGENT.historyEmptyHint}
               </div>
             ) : (
               <>
               {sidebarHistorySessions.map((s) => {
-                  const active = s.id === activeSessionId;
+                  const isReportSession = sessionModeOf(s) === "report";
+                  const active =
+                    s.id === activeSessionId &&
+                    (isReportSession
+                      ? activeLeftView === "report_assistant"
+                      : activeLeftView !== "report_assistant");
                   const isAgentSession = sessionModeOf(s) === "agent";
                   const attachments = (s as { attachments?: Array<{ name?: string }> }).attachments;
                   const hasAttachments = Array.isArray(attachments) && attachments.length > 0;
@@ -3332,6 +3692,7 @@ export default function AiInteractionPage() {
                           openSession(s.id);
                         }}
                         className={sessionRowClass(active)}
+                        data-testid={isReportSession ? "sidebar-report-session" : undefined}
                       >
                         <span className="min-w-0 flex-1">
                           <span
@@ -3340,7 +3701,15 @@ export default function AiInteractionPage() {
                               active ? "font-medium text-zinc-100" : "text-zinc-400 group-hover:text-zinc-300",
                             ].join(" ")}
                           >
-                            {isAgentSession ? (
+                            {isReportSession ? (
+                              <span className="inline-flex items-center gap-1.5">
+                                <ClipboardList
+                                  className={`h-3 w-3 shrink-0 ${agentAccent.iconMuted}`}
+                                  aria-hidden
+                                />
+                                <span className="truncate">{s.title || "汇报对话"}</span>
+                              </span>
+                            ) : isAgentSession ? (
                               <span className="inline-flex items-center gap-1.5">
                                 <Bot className={`h-3 w-3 shrink-0 ${agentAccent.iconMuted}`} aria-hidden />
                                 <span className="truncate">
@@ -3424,6 +3793,23 @@ export default function AiInteractionPage() {
       {/* 右侧：主面板 */}
       <main className="flex min-h-0 flex-1 flex-col bg-zinc-950 pt-0">
         <input ref={fileInputRef} type="file" className="hidden" onChange={handleUploadFile} />
+        {activeLeftView === "report_assistant" && canUseReportAssistant ? (
+          <div className={mainPanelOuterPadClass}>
+            <div className={mainPanelFrameClass}>
+              {/* No title-sync spacer: blue header bar flush to frame top (same as Agent). */}
+              <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                <ReportAssistantPanel
+                  key={`report-entry-${reportEntryNonce}`}
+                  restoreSessionId={reportRestoreSessionId}
+                  onRestoreConsumed={handleReportRestoreConsumed}
+                  onSessionsSynced={syncReportSessionsIntoSidebar}
+                  onActiveSessionChange={handleReportActiveSessionChange}
+                />
+              </div>
+            </div>
+          </div>
+        ) : null}
+
         {activeLeftView === "workspace" ? (
           <div className={mainPanelOuterPadClass}>
             <div className={mainPanelFrameClass}>
@@ -3660,13 +4046,11 @@ export default function AiInteractionPage() {
           <div className={mainPanelOuterPadClass}>
             <div className={mainPanelFrameClass}>
               {isAgentView ? (
-                <div className={`shrink-0 px-4 py-3 md:px-5 ${agentAccent.headerBar}`}>
-                  <div className="flex flex-wrap items-center gap-2 text-sm text-zinc-300">
-                    <Bot className={`h-4 w-4 ${agentAccent.icon}`} aria-hidden />
-                    <span className={agentAccent.headerTitle}>{UI_AGENT.label}</span>
-                    <span className={agentAccent.headerDesc}>
-                      与「对话」共用输入区、知识库与技能；有范围时预检索后按模式分流
-                    </span>
+                <AiPanelHeaderBar
+                  icon={<Bot className={`h-4 w-4 ${agentAccent.icon}`} aria-hidden />}
+                  title={UI_AGENT.label}
+                  description="与「对话」共用输入区、知识库与技能；有范围时预检索后按模式分流"
+                  trailing={
                     <div
                       className={`ml-auto flex rounded-lg p-0.5 text-xs ${agentAccent.modeGroup}`}
                       role="group"
@@ -3717,8 +4101,8 @@ export default function AiInteractionPage() {
                         </label>
                       ) : null}
                     </div>
-                  </div>
-                </div>
+                  }
+                />
               ) : null}
               {panelMessages.length === 0 ? (
                 <div
@@ -3732,6 +4116,45 @@ export default function AiInteractionPage() {
                           ? "描述任务即可。与「对话」相同：用「+」选择知识库、上传附件，在工具栏勾选技能。"
                           : startAreaHint ?? "尽管问。需要知识库检索时，在输入框「+」里选择文件夹。"}
                       </p>
+                      {isAgentView ? (
+                        <div className="mt-6 flex flex-col items-center gap-2">
+                          {canUseReportAssistant ? (
+                            <button
+                              type="button"
+                              onClick={() => openReportFromSidebar()}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-blue-900/45 bg-blue-950/25 px-3 py-1.5 text-xs text-zinc-200 hover:bg-blue-950/40"
+                              title={UI_REPORT_ASSISTANT.visibilityHint}
+                            >
+                              <ClipboardList className="h-3.5 w-3.5 opacity-80" aria-hidden />
+                              {UI_REPORT_ASSISTANT.demotedChipHint}
+                            </button>
+                          ) : null}
+                          {WORK_REPORT_QUICK_PICKS_DEMOTED ? (
+                            <button
+                              type="button"
+                              onClick={() => setShowDemotedWorkReportPicks((v) => !v)}
+                              className="text-[11px] text-zinc-600 underline-offset-2 hover:text-zinc-400 hover:underline"
+                            >
+                              {showDemotedWorkReportPicks ? "收起旧快捷入口" : "显示旧快捷入口（已降级）"}
+                            </button>
+                          ) : null}
+                          {showDemotedWorkReportPicks ? (
+                            <div className="flex flex-wrap items-center justify-center gap-1.5 opacity-70">
+                              {WORK_REPORT_QUICK_PICKS.map((it) => (
+                                <button
+                                  key={it.key}
+                                  type="button"
+                                  onClick={() => handleWorkReportQuickPick(it)}
+                                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-zinc-700/60 bg-transparent px-2.5 py-1 text-[11px] text-zinc-400 hover:bg-zinc-900/40"
+                                  title={`${it.subtitle || it.title}（非主入口）`}
+                                >
+                                  <span>{it.title}</span>
+                                </button>
+                              ))}
+                            </div>
+                          ) : null}
+                        </div>
+                      ) : null}
                       <div className="mt-8 w-full">{renderComposer("center")}</div>
                     </div>
                   </div>
@@ -3816,6 +4239,7 @@ export default function AiInteractionPage() {
                                 </details>
                               </div>
                             ) : null}
+                            {m.public_card ? <WorkReportResultCard card={m.public_card} /> : null}
                             {m.citations && m.citations.length > 0 && (
                               <div className="mt-2">
                                 <details className="cursor-pointer">
@@ -3875,30 +4299,65 @@ export default function AiInteractionPage() {
                     ) : null}
                   </div>
 
-                  <div className="shrink-0 pb-3 pt-2">
-                    <div className={chatContentInnerClass}>
+                  <div className={COMPOSER_DOCK_CLASS}>
+                    <div className={COMPOSER_INNER_CLASS}>
                     <div className="flex flex-wrap items-center gap-1.5 pb-3">
-                      {quickWorkflowChipPicks.map((it) => {
-                        const statusUi = workflowStatusUiClass(it.status);
-                        const statusSuffix = it.status ? `（${WORKFLOW_STATUS_LABEL[it.status]}）` : "";
-                        return (
+                      {isAgentView && canUseReportAssistant ? (
                         <button
-                          key={it.key}
                           type="button"
-                          onClick={() => handleQuickWorkflowPick(it)}
-                          className={[
-                            "inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs hover:bg-zinc-900/20",
-                            statusUi ? statusUi.chipBorder : "bg-transparent text-zinc-200",
-                          ].join(" ")}
-                          title={`${it.subtitle || it.title}${statusSuffix}`}
+                          onClick={() => openReportFromSidebar()}
+                          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-blue-900/45 bg-blue-950/20 px-2.5 py-1 text-xs text-zinc-300 hover:bg-blue-950/35"
+                          title={UI_REPORT_ASSISTANT.demotedChipHint}
                         >
-                          <span>{it.title}</span>
-                          {it.status ? (
-                            <span className={statusUi!.chipBadge}>{WORKFLOW_STATUS_LABEL[it.status]}</span>
-                          ) : null}
+                          <ClipboardList className="h-3 w-3 opacity-80" aria-hidden />
+                          <span>{UI_REPORT_ASSISTANT.label}</span>
                         </button>
-                        );
-                      })}
+                      ) : null}
+                      {isAgentView && showDemotedWorkReportPicks
+                        ? WORK_REPORT_QUICK_PICKS.map((it) => (
+                            <button
+                              key={it.key}
+                              type="button"
+                              onClick={() => handleWorkReportQuickPick(it)}
+                              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-zinc-700/60 bg-transparent px-2.5 py-1 text-[11px] text-zinc-500 hover:bg-zinc-900/30"
+                              title={`${it.subtitle || it.title}（已降级）`}
+                            >
+                              <span>{it.title}</span>
+                            </button>
+                          ))
+                        : null}
+                      {isAgentView && WORK_REPORT_QUICK_PICKS_DEMOTED ? (
+                        <button
+                          type="button"
+                          onClick={() => setShowDemotedWorkReportPicks((v) => !v)}
+                          className="shrink-0 rounded-full bg-transparent px-2.5 py-1 text-[11px] text-zinc-600 hover:bg-zinc-900/10 hover:text-zinc-400"
+                        >
+                          {showDemotedWorkReportPicks ? "收起旧入口" : "旧快捷…"}
+                        </button>
+                      ) : null}
+                      {!isAgentView
+                        ? quickWorkflowChipPicks.map((it) => {
+                            const statusUi = workflowStatusUiClass(it.status);
+                            const statusSuffix = it.status ? `（${WORKFLOW_STATUS_LABEL[it.status]}）` : "";
+                            return (
+                            <button
+                              key={it.key}
+                              type="button"
+                              onClick={() => handleQuickWorkflowPick(it)}
+                              className={[
+                                "inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs hover:bg-zinc-900/20",
+                                statusUi ? statusUi.chipBorder : "bg-transparent text-zinc-200",
+                              ].join(" ")}
+                              title={`${it.subtitle || it.title}${statusSuffix}`}
+                            >
+                              <span>{it.title}</span>
+                              {it.status ? (
+                                <span className={statusUi!.chipBadge}>{WORKFLOW_STATUS_LABEL[it.status]}</span>
+                              ) : null}
+                            </button>
+                            );
+                          })
+                        : null}
                       <button
                         type="button"
                         onClick={() => {

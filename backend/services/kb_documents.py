@@ -686,13 +686,90 @@ def get_document_owner(tenant_id: str, doc_id: str) -> str | None:
     return str(row[0]) if row else None
 
 
-def delete_user_document(tenant_id: str, owner_username: str, doc_id: str) -> bool:
-    if get_document_owner(tenant_id, doc_id) != owner_username:
+def read_user_document_text(tenant_id: str, doc_id: str) -> dict[str, Any] | None:
+    """
+    只读预览：优先 archive/full.md，否则尝试原始文本（.md/.txt）。
+    返回 {title, original_filename, text, source}；不存在则 None。
+    """
+    tid = (tenant_id or "").strip() or "tenant1"
+    did = (doc_id or "").strip()
+    if not did:
+        return None
+    with get_db() as db:
+        row = db.execute(
+            text(
+                """
+                SELECT title, original_filename, storage_path
+                FROM kb_user_documents
+                WHERE tenant_id=:t AND doc_id=:d
+                """
+            ),
+            {"t": tid, "d": did},
+        ).fetchone()
+    if not row:
+        return None
+    title = str(row[0] or "").strip()
+    original_filename = str(row[1] or "").strip()
+    storage_path = str(row[2] or "").strip()
+    if not storage_path:
+        return {
+            "title": title,
+            "original_filename": original_filename,
+            "text": "",
+            "source": "empty",
+        }
+    from pathlib import Path
+    from backend.config import settings
+
+    root = (Path(settings.upload_dir).resolve() / storage_path).parent
+    full_md = root / "archive" / "full.md"
+    text_out = ""
+    source = "empty"
+    try:
+        if full_md.is_file():
+            text_out = full_md.read_text(encoding="utf-8", errors="replace")
+            source = "archive/full.md"
+        else:
+            raw_path = Path(settings.upload_dir).resolve() / storage_path
+            if raw_path.is_file():
+                lower = original_filename.lower()
+                if lower.endswith((".md", ".txt", ".markdown")) or raw_path.suffix.lower() in {
+                    ".md",
+                    ".txt",
+                    ".markdown",
+                }:
+                    text_out = raw_path.read_text(encoding="utf-8", errors="replace")
+                    source = "raw"
+    except Exception:
+        text_out = ""
+        source = "error"
+    return {
+        "title": title or original_filename or did,
+        "original_filename": original_filename,
+        "text": text_out,
+        "source": source,
+    }
+
+
+def delete_document_record(tenant_id: str, doc_id: str, *, sync_work_report_index: bool = True) -> bool:
+    """
+    按 doc_id 硬删 KB 文档（不解 owner 校验）+ 解绑 folder/ACL + 磁盘。
+    汇报 delete_report 在已校验「汇报本人」后，应对 index 挂接的 doc 走此路径，
+    避免 owner 错配时只清 index、夹内残留同名稿。
+    """
+    tid = (tenant_id or "").strip() or "tenant1"
+    did = (doc_id or "").strip()
+    if not did:
+        return False
+    if get_document_owner(tid, did) is None:
         return False
     with get_db() as db:
-        db.execute(text("DELETE FROM kb_user_document_chunks WHERE doc_id=:d"), {"d": doc_id})
-        db.execute(text("DELETE FROM kb_user_documents WHERE tenant_id=:t AND doc_id=:d"), {"t": tenant_id, "d": doc_id})
-        db.execute(text("DELETE FROM kb_document_shares WHERE doc_id=:d"), {"d": doc_id})
+        db.execute(text("DELETE FROM kb_user_document_chunks WHERE doc_id=:d"), {"d": did})
+        db.execute(
+            text("DELETE FROM kb_user_documents WHERE tenant_id=:t AND doc_id=:d"),
+            {"t": tid, "d": did},
+        )
+        db.execute(text("DELETE FROM kb_document_shares WHERE doc_id=:d"), {"d": did})
         try:
             db.execute(
                 text(
@@ -701,19 +778,31 @@ def delete_user_document(tenant_id: str, owner_username: str, doc_id: str) -> bo
                     WHERE tenant_id=:t AND resource_type='doc' AND resource_id=:d
                     """
                 ),
-                {"t": tenant_id, "d": doc_id},
+                {"t": tid, "d": did},
             )
         except Exception:
             pass
-    set_resource_assignments(tenant_id, resource_type="doc", resource_id=doc_id, collection_ids=[])
-    # 清理磁盘
+    set_resource_assignments(tid, resource_type="doc", resource_id=did, collection_ids=[])
     try:
-        folder = _doc_root(tenant_id, doc_id)
+        folder = _doc_root(tid, did)
         if folder.exists():
             shutil.rmtree(folder, ignore_errors=True)
     except Exception:
         pass
+    if sync_work_report_index:
+        try:
+            from backend.services.work_report_orchestrator import delete_index_by_doc_id
+
+            delete_index_by_doc_id(tid, did)
+        except Exception:
+            pass
     return True
+
+
+def delete_user_document(tenant_id: str, owner_username: str, doc_id: str) -> bool:
+    if get_document_owner(tenant_id, doc_id) != owner_username:
+        return False
+    return delete_document_record(tenant_id, doc_id, sync_work_report_index=True)
 
 
 def load_user_docs_as_fixture_documents(tenant_id: str, doc_ids: set[str]) -> list[dict[str, Any]]:

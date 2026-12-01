@@ -17,6 +17,7 @@
 
 ### Added
 
+- **1.2.4 财务汇报与日程助理（进行中）**：页面汇报闭环（`/api/work-reports` + 汇报助理 UI）、飞书云文档镜像与长连接 Bot（内网 Gateway）、Vikunja 团队待办入口；Skill `skill.finance.work_report.v1`。详见 `specs/features/1.2.4*.md`。
 - **Hermes native MCP 成稿**：`HERMES_NATIVE_MCP_REPLY` / skip-supplemental / prefetch 上限；`orientg_kb_ask` agent_payload v2；人员横比结构化成稿与质量门。**默认关闭**；验收环境显式开启（见 `.env.example` 注释与 `1.2.3.d`）。
 - **Hermes MCP HTTP 会话桥**：`/api/internal/hermes/session/resolve` 与 ask-budget consume；`hermes_session_store` 跨进程共享；`ORIENTG_MCP_BRIDGE_SECRET`（生产禁用回退 AUTH_SECRET）。
 - **人员矩阵浏览器验收**：personnel cases / CDP runner / validate；`kb_compare_entities` 公开仓占位（YYCQ / 可比公司A），生产真实名仅经本地 env 扩展。
@@ -54,10 +55,10 @@
 
 ### DB / Migrations
 
-- **有迁移**；head：`20260522_122h_kb_tasks_worker`。
-- 链：`122_schema` → `123_folder_resources` → `122g_bigpdf_refactor` → `08cd345b6500`（`parent_folder_id`）→ `122h`（worker 列）。
-- **非破坏性**：`ADD COLUMN IF NOT EXISTS` + 索引 `IF NOT EXISTS`。
-- 上线：`alembic -c backend/alembic.ini upgrade head`（生产若停在 `122g`，须连升至 `122h` 否则 worker 缺列）。
+- **有迁移**；head：`20261029_124a_work_report`（`work_report_index` 表 + 索引；**非破坏性** `CREATE TABLE/INDEX IF NOT EXISTS`）。
+- 链：`122_schema` → `123_folder_resources` → `122g_bigpdf_refactor` → `08cd345b6500`（`parent_folder_id`）→ `122h`（worker 列）→ `20261029_124a_work_report`。
+- **非破坏性**：`ADD COLUMN IF NOT EXISTS` + 索引 `IF NOT EXISTS`；本项为新建表。
+- 上线：`alembic -c backend/alembic.ini upgrade head`（生产若停在 `122g`/`122h`，须连升至 `20261029_124a_work_report` 否则汇报索引表缺失）。
 
 ### Docs
 

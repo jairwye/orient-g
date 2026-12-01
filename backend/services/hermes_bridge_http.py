@@ -183,3 +183,21 @@ def consume_remote_kb_ask_budget(session_key: str | None) -> Optional[str]:
     if data.get("denied"):
         return str(data.get("reason") or "orientg_kb_ask budget denied")
     return None
+
+
+def post_work_report_card(session_key: str | None, card: dict[str, Any]) -> bool:
+    """MCP 子进程把 public_card 回写到 API 进程，供 Agent SSE done 附带。"""
+    from backend.services.hermes_token_bridge import normalize_session_key
+
+    key = normalize_session_key(session_key or "")
+    if not key or not isinstance(card, dict) or not card or not bridge_http_enabled():
+        return False
+    try:
+        resp = _post_json(
+            "/api/internal/hermes/work-report-card",
+            {"hermes_session_key": key, "card": card},
+        )
+    except Exception:
+        logger.debug("hermes bridge HTTP work-report-card failed for %s", key, exc_info=True)
+        return False
+    return resp.status_code == 200

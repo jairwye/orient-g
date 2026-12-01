@@ -58,7 +58,7 @@ def test_hermes_delta_deferred_to_thinking_before_supplemental(mock_sup, mock_st
     raw = list(
         _agent_chat_stream_events(
             token="tok",
-            uname="finance_test",
+            uname="fin_pro01_member01",
             tenant_id="tenant1",
             messages=[{"role": "user", "content": "可比E25、24两年销售费用明细对比"}],
             kb_scope_payload={"selected_folder_ids": ["f1"]},
@@ -119,7 +119,7 @@ def test_tier2_deferred_draft_skips_supplemental_when_rich_hermes(mock_sup, mock
     raw = list(
         _agent_chat_stream_events(
             token="tok",
-            uname="finance_test",
+            uname="fin_pro01_member01",
             tenant_id="tenant1",
             messages=[{"role": "user", "content": "出一份可比E25、24两年管理费用明细的对比分析报告"}],
             kb_scope_payload={"selected_folder_ids": ["f1"]},
@@ -156,7 +156,7 @@ def test_hermes_full_error_runs_tier2_recovery_instead_of_bare_error(mock_stream
     raw = list(
         _agent_chat_stream_events(
             token="tok",
-            uname="finance_test",
+            uname="fin_pro01_member01",
             tenant_id="tenant1",
             messages=[{"role": "user", "content": "可比E25、24两年研发费用明细对比"}],
             kb_scope_payload={"selected_folder_ids": ["f1"]},
@@ -199,7 +199,7 @@ def test_hermes_lite_error_salvages_rich_draft_over_synth(mock_stream, mock_synt
     raw = list(
         _agent_chat_stream_events(
             token="tok",
-            uname="finance_test",
+            uname="fin_pro01_member01",
             tenant_id="tenant1",
             messages=[{"role": "user", "content": "可比E25、24两年管理费用明细对比"}],
             kb_scope_payload={"selected_folder_ids": ["f1"]},
@@ -262,7 +262,7 @@ def test_hermes_lite_stall_salvages_personnel_draft_without_money(mock_stream, m
     raw = list(
         _agent_chat_stream_events(
             token="tok",
-            uname="finance_test",
+            uname="fin_pro01_member01",
             tenant_id="tenant1",
             messages=[{"role": "user", "content": PERSONNEL_LITE_QUERY}],
             kb_scope_payload={"selected_folder_ids": ["f1"]},
@@ -365,7 +365,7 @@ def test_personnel_rich_final_kb0_money_pack_keeps_hermes_no_supplemental(
     raw = list(
         _agent_chat_stream_events(
             token="tok",
-            uname="finance_test",
+            uname="fin_pro01_member01",
             tenant_id="tenant1",
             messages=[{"role": "user", "content": PERSONNEL_LITE_QUERY}],
             kb_scope_payload={"selected_folder_ids": ["f1"]},
@@ -452,7 +452,7 @@ def test_substantive_process_draft_kb0_skips_supplemental_chain(mock_sup, mock_s
     raw = list(
         _agent_chat_stream_events(
             token="tok",
-            uname="finance_test",
+            uname="fin_pro01_member01",
             tenant_id="tenant1",
             messages=[
                 {
@@ -525,7 +525,7 @@ def test_hermes_empty_without_kb_scope_falls_back_to_local_llm(mock_stream, mock
     raw = list(
         _agent_chat_stream_events(
             token="tok",
-            uname="finance_test",
+            uname="fin_pro01_member01",
             tenant_id="tenant1",
             messages=[{"role": "user", "content": "你好"}],
             kb_scope_payload={},

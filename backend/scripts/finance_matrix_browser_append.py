@@ -33,7 +33,7 @@ def append_matrix_row(
 
     row = dict(row)
     row.setdefault("at", datetime.now(timezone.utc).isoformat(timespec="seconds"))
-    row.setdefault("account", "finance_test")
+    row.setdefault("account", "fin_pro01_member01")
     row.setdefault("folder", "竞品财报25")
     row.setdefault("tool", "chrome-devtools-mcp")
     row = validate_row(row)

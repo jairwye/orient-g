@@ -6,7 +6,7 @@
 
 | 项 | 值 |
 | --- | --- |
-| 账号 | `finance_test` / `FinanceTest!2026` |
+| 账号 | `fin_pro01_member01` / `FinanceTest!2026` |
 | 知识库文件夹 | **竞品财报25**（须勾选） |
 | 前端 | http://localhost:3000 |
 | 后端 | http://localhost:8000 |
@@ -51,7 +51,7 @@ Runner 细则：[`specs/plans/1.2.3.b-finance-matrix-browser-testing.md`](../spe
 由 Agent 通过 **user-chrome-devtools** 执行（登录与环境）：
 
 1. `navigate_page` → `http://localhost:3000/login`
-2. `fill` → `finance_test` / `FinanceTest!2026` → 点击登录
+2. `fill` → `fin_pro01_member01` / `FinanceTest!2026` → 点击登录
 3. `navigate_page` → `/ai-interaction?folder_id=f_6f3638e4513f492c9610ddb5dda77c20&view=agent`
 4. initScript 写入 KB 胶囊（`folder_ids` 数组，见 runner）
 5. 点 **nav「智能体」** → 选 快速/标准/深度 → 输入问句 → 发送

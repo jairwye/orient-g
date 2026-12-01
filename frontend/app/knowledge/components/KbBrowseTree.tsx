@@ -12,6 +12,7 @@ import {
   kbKindRootFolders,
   privateKbRootEntries,
 } from "../lib/kb_tree_model";
+import type { FolderAclInput } from "../lib/folderAclSummary";
 
 export type KbTreeFolder = {
   folder_id: string;
@@ -20,6 +21,8 @@ export type KbTreeFolder = {
   resource_counts?: Record<string, number>;
   subtree_doc_count?: number;
   parent_folder_id?: string | null;
+  scope?: FolderAclInput["scope"];
+  share_kinds?: string[] | null;
 };
 
 export type KbTreeSelection =
@@ -92,16 +95,16 @@ function TreeRow({
       <button
         type="button"
         onClick={onSelect}
-        className={`flex min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 py-1.5 text-left text-sm transition-colors ${
+        className={`flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 py-1.5 text-left text-sm transition-colors ${
           active
             ? "border-l-2 border-[#2563eb] bg-zinc-950/70 text-[#93c5fd] pl-[calc(0.375rem-2px)]"
             : "text-zinc-300 hover:bg-zinc-950/50 hover:text-zinc-100"
         }`}
       >
         {icon}
-        <span className="truncate">{label}</span>
+        <span className="min-w-0 flex-1 truncate">{label}</span>
         {typeof count === "number" ? (
-          <span className="ml-auto shrink-0 rounded bg-zinc-900/80 px-1.5 py-0.5 font-mono text-[10px] text-zinc-500">
+          <span className="shrink-0 rounded bg-zinc-900/80 px-1.5 py-0.5 font-mono text-[10px] text-zinc-500">
             {count}
           </span>
         ) : null}

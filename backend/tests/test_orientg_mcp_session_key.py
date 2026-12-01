@@ -19,7 +19,7 @@ def _clear_bridge():
 
 def test_orientg_kb_ask_resolves_token_from_session_key(monkeypatch):
     tok = jwt.encode(
-        {"sub": "finance_test", "iat": int(time.time()), "exp": int(time.time()) + 3600},
+        {"sub": "fin_pro01_member01", "iat": int(time.time()), "exp": int(time.time()) + 3600},
         settings.auth_secret,
         algorithm="HS256",
     )

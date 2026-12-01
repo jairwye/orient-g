@@ -11,7 +11,7 @@ import {
 } from "../lib/kb_scope_capsule";
 import { MoveCopyModal } from "./components/MoveCopyModal";
 import { sortKbKindsPinned } from "./lib/kb_sort";
-import { pickDeptDefaultFolderName } from "./lib/default_folders";
+import { isDeptDefaultFolderUser, pickDeptDefaultFolderName } from "./lib/default_folders";
 import { computeDefaultScopeKinds } from "./lib/kb_default_scope";
 import { folderViewHeading, optimisticRemoveDocFromFolderDetail } from "./lib/kb_folder_view";
 import { formatHttpError } from "./lib/kb_http_error";
@@ -29,6 +29,8 @@ import {
 } from "./lib/kb_docs_for_panel.js";
 import { FileText, Folder, Search } from "lucide-react";
 import { KbBrowseTree } from "./components/KbBrowseTree";
+import { DocTextPreviewModal } from "./components/DocTextPreviewModal";
+import { folderAclSummaryLabel } from "./lib/folderAclSummary";
 import { folderChildrenOf, folderTreeBadgeCount, kbKindRootFolders } from "./lib/kb_tree_model";
 import {
   formatFolderUploadSummary,
@@ -58,6 +60,12 @@ type FolderItem = {
   resource_counts?: Record<string, number>;
   subtree_doc_count?: number;
   parent_folder_id?: string | null;
+  scope?: {
+    share_scopes?: Array<{ target?: string; access_kind?: string }>;
+    share_add?: { target?: string; access_kind?: string };
+    work_report_kind?: string;
+  } | null;
+  share_kinds?: string[] | null;
 };
 
 type FolderResourcesResponse = {
@@ -169,6 +177,14 @@ export default function KnowledgePage({
   const [selection, setSelection] = useState<{ kind: "kb"; kb_kind: string } | { kind: "folder"; kb_kind: string; folder_id: string }>(
     { kind: "kb", kb_kind: KB_KIND_PRIVATE },
   );
+  const [highlightDocId, setHighlightDocId] = useState<string | null>(null);
+  const [docPreview, setDocPreview] = useState<null | {
+    doc_id: string;
+    title: string;
+    text: string;
+    loading: boolean;
+    error: string | null;
+  }>(null);
   const [folderDetail, setFolderDetail] = useState<FolderResourcesResponse | null>(null);
   const [folderLoading, setFolderLoading] = useState(false);
   const [folderUploadBusy, setFolderUploadBusy] = useState(false);
@@ -193,6 +209,7 @@ export default function KnowledgePage({
   const menuPanelRef = useRef<HTMLDivElement | null>(null);
   const [bulkSelection, setBulkSelection] = useState<{ doc_ids: string[]; source_folder_id?: string | null }>({ doc_ids: [], source_folder_id: null });
   const urlFolderInitRef = useRef(false);
+  const urlDocInitRef = useRef(false);
   const userHasInteractedRef = useRef(false);
   const folderDetailReqRef = useRef(0);
 
@@ -662,10 +679,10 @@ export default function KnowledgePage({
   }, [me?.username, folders.length]);
 
   useEffect(() => {
-    // wangjia：部门公共知识库默认文件夹兜底（合同管理/合同台账）
+    // 部门公共知识库默认文件夹兜底（合同管理/合同台账）：仅 NEXT_PUBLIC_DEPT_DEFAULT_FOLDER_USERNAMES 名单内用户
     // 若 DeptPublic 下缺失目标名，则创建一个文件夹并分享为 DeptPublic（失败不阻断；不提示）。
     const username = (me?.username || "").trim();
-    if (username !== "wangjia") return;
+    if (!isDeptDefaultFolderUser(username)) return;
     const deptId = (me?.department || "").trim();
     if (!deptId) return;
     if (!folders.length) return;
@@ -707,18 +724,6 @@ export default function KnowledgePage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [me?.username, me?.department, folders.length]);
 
-  useEffect(() => {
-    const fid = (initialFolderId || sp.get("folder_id") || "").trim();
-    if (!fid || !folders.length) return;
-    if (userHasInteractedRef.current) return;
-    if (urlFolderInitRef.current) return;
-    const hit = folders.find((f) => f.folder_id === fid);
-    if (hit) {
-      urlFolderInitRef.current = true;
-      setSelection({ kind: "folder", kb_kind: (hit.kind || KB_KIND_PRIVATE) as string, folder_id: fid });
-    }
-  }, [sp, folders, initialFolderId]);
-
   const loadFolderDetail = useCallback(
     async (folderId: string) => {
       if (!folderId) return;
@@ -753,6 +758,86 @@ export default function KnowledgePage({
     },
     [fetchFolderDetail]
   );
+
+  const openDocTextPreview = useCallback(async (docId: string, fallbackTitle?: string) => {
+    const did = (docId || "").trim();
+    if (!did) return;
+    setDocPreview({
+      doc_id: did,
+      title: fallbackTitle || did,
+      text: "",
+      loading: true,
+      error: null,
+    });
+    try {
+      const res = await fetch(`/api/knowledge/my-documents/${encodeURIComponent(did)}/text`, {
+        credentials: "include",
+        headers: getAuthHeaders(),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        title?: string;
+        original_filename?: string;
+        text?: string;
+        detail?: string;
+      };
+      if (!res.ok) {
+        throw new Error(typeof data.detail === "string" ? data.detail : `HTTP ${res.status}`);
+      }
+      setDocPreview({
+        doc_id: did,
+        title: String(data.title || data.original_filename || fallbackTitle || did),
+        text: String(data.text || ""),
+        loading: false,
+        error: null,
+      });
+    } catch (e) {
+      setDocPreview({
+        doc_id: did,
+        title: fallbackTitle || did,
+        text: "",
+        loading: false,
+        error: e instanceof Error ? e.message : "加载失败",
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    const fid = (initialFolderId || sp.get("folder_id") || "").trim();
+    if (!fid || !folders.length) return;
+    if (userHasInteractedRef.current) return;
+    if (urlFolderInitRef.current) return;
+    const hit = folders.find((f) => f.folder_id === fid);
+    if (hit) {
+      urlFolderInitRef.current = true;
+      setSelection({ kind: "folder", kb_kind: (hit.kind || KB_KIND_PRIVATE) as string, folder_id: fid });
+    }
+  }, [sp, folders, initialFolderId]);
+
+  /** 深链 doc_id：打开所属文件夹并高亮；可再点「查看」读正文。 */
+  useEffect(() => {
+    const did = (sp.get("doc_id") || "").trim();
+    if (!did || urlDocInitRef.current) return;
+    if (!folders.length && !myDocs.length) return;
+
+    const fromUrlFolder = (initialFolderId || sp.get("folder_id") || "").trim();
+    const doc = myDocs.find((d) => d.doc_id === did);
+    const folderIds = doc?.folder_ids || [];
+    let fid = fromUrlFolder;
+    if (!fid && folderIds.length) {
+      fid = folderIds.find((id) => folders.some((f) => f.folder_id === id)) || folderIds[0] || "";
+    }
+    if (!fid && !doc) return;
+
+    urlDocInitRef.current = true;
+    setHighlightDocId(did);
+    if (fid) {
+      const hit = folders.find((f) => f.folder_id === fid);
+      const kid = (hit?.kind || KB_KIND_PRIVATE) as string;
+      setSelection({ kind: "folder", kb_kind: kid, folder_id: fid });
+    }
+    const titleHint = doc?.original_filename || doc?.title || did;
+    void openDocTextPreview(did, titleHint);
+  }, [sp, folders, myDocs, initialFolderId, openDocTextPreview]);
 
   useEffect(() => {
     loadAll();
@@ -1295,9 +1380,26 @@ export default function KnowledgePage({
               <span className="font-medium">当前知识库：</span>
               <span className="font-medium">{kbKindLabelById.get(activeKbKind) || activeKbKind}</span>
               {selection.kind === "folder" ? (
-                <span className="ml-2 text-sm text-zinc-500">
-                  文件夹：
-                  {safeFolderDetail?.folder?.name || folderNameById.get(selection.folder_id) || selection.folder_id}
+                <span className="ml-2 inline-flex min-w-0 items-center gap-2 text-sm text-zinc-500">
+                  <span className="truncate">
+                    文件夹：
+                    {safeFolderDetail?.folder?.name || folderNameById.get(selection.folder_id) || selection.folder_id}
+                  </span>
+                  {(() => {
+                    const f =
+                      folders.find((x) => x.folder_id === selection.folder_id) ||
+                      (safeFolderDetail?.folder as FolderItem | undefined);
+                    const acl = f ? folderAclSummaryLabel(f) : null;
+                    return acl ? (
+                      <span
+                        className="min-w-0 text-sm text-zinc-400"
+                        data-testid="folder-acl-visibility"
+                        title={`可见范围：${acl}`}
+                      >
+                        可见范围：{acl}
+                      </span>
+                    ) : null;
+                  })()}
                 </span>
               ) : null}
             </div>
@@ -1664,7 +1766,15 @@ export default function KnowledgePage({
                           ? bulkSelection.source_folder_id === activeFolderId && bulkSelection.doc_ids.includes(d.doc_id)
                           : !bulkSelection.source_folder_id && bulkSelection.doc_ids.includes(d.doc_id);
                       return (
-                        <tr key={d.doc_id} className="border-b border-zinc-900/60 hover:bg-zinc-950/40">
+                        <tr
+                          key={d.doc_id}
+                          data-doc-id={d.doc_id}
+                          className={`border-b border-zinc-900/60 hover:bg-zinc-950/40 ${
+                            highlightDocId === d.doc_id
+                              ? "bg-blue-950/25 ring-1 ring-inset ring-[#2563eb]/40"
+                              : ""
+                          }`}
+                        >
                           <td className="py-2 pr-2 align-middle">
                             <input
                               type="checkbox"
@@ -1705,6 +1815,20 @@ export default function KnowledgePage({
                                   className="fixed z-50 w-44 rounded-lg border border-zinc-800 bg-zinc-950/95 p-1 text-xs shadow-[0_20px_60px_rgba(0,0,0,0.5)]"
                                   style={menuPos ? { top: menuPos.top, left: menuPos.left } : undefined}
                                 >
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      openAnchoredMenu(null, null);
+                                      void openDocTextPreview(
+                                        d.doc_id,
+                                        d.original_filename || d.title || d.doc_id,
+                                      );
+                                    }}
+                                    className="w-full rounded px-2 py-1.5 text-left text-zinc-200 hover:bg-zinc-900/60"
+                                    data-testid="kb-doc-view-btn"
+                                  >
+                                    查看
+                                  </button>
                                   <button
                                     type="button"
                                     onClick={() => {
@@ -2259,6 +2383,15 @@ export default function KnowledgePage({
         </div>
       )}
       <input ref={folderFileInputRef} type="file" className="hidden" multiple onChange={handleFolderFileUpload} />
+      {docPreview ? (
+        <DocTextPreviewModal
+          title={docPreview.title}
+          text={docPreview.text}
+          loading={docPreview.loading}
+          error={docPreview.error}
+          onClose={() => setDocPreview(null)}
+        />
+      ) : null}
     </div>
   );
 }

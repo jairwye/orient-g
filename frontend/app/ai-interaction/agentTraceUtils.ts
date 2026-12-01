@@ -1,4 +1,5 @@
 import type { AgentMeta, AgentTraceStep, ChatMessage, EvidencePackSummary, HermesStreamStats } from "./types";
+import { extractWorkReportPublicCard } from "./workReportPublicCard";
 
 export function hydrateChatMessage(raw: unknown): ChatMessage | null {
   if (!raw || typeof raw !== "object") return null;
@@ -27,6 +28,7 @@ export function hydrateChatMessage(raw: unknown): ChatMessage | null {
     deny_reason: typeof mm.deny_reason === "string" ? mm.deny_reason : undefined,
     chart_spec: mm.chart_spec ?? null,
     table_spec: mm.table_spec ?? null,
+    public_card: extractWorkReportPublicCard(mm),
     agentTrace: trace?.length ? trace : undefined,
     agentReasoning: reasoning,
     agentMeta: meta,
@@ -43,6 +45,7 @@ export function chatMessagesSnapshotEqual(a: ChatMessage[], b: ChatMessage[]): b
     if ((x.agentReasoning || "") !== (y.agentReasoning || "")) return false;
     if (JSON.stringify(x.agentMeta ?? null) !== JSON.stringify(y.agentMeta ?? null)) return false;
     if (JSON.stringify(x.agentTrace ?? null) !== JSON.stringify(y.agentTrace ?? null)) return false;
+    if (JSON.stringify(x.public_card ?? null) !== JSON.stringify(y.public_card ?? null)) return false;
   }
   return true;
 }
@@ -431,6 +434,7 @@ export function mergeAssistantOnAgentDone(
     citations?: ChatMessage["citations"];
     chart_spec?: ChatMessage["chart_spec"];
     table_spec?: ChatMessage["table_spec"];
+    public_card?: ChatMessage["public_card"];
     appendMetaTrace?: boolean;
   },
 ): ChatMessage {
@@ -449,6 +453,7 @@ export function mergeAssistantOnAgentDone(
     citations: opts.citations ?? msg.citations,
     chart_spec: opts.chart_spec ?? msg.chart_spec,
     table_spec: opts.table_spec ?? msg.table_spec,
+    public_card: opts.public_card ?? msg.public_card ?? null,
     streamStatus: undefined,
   };
 }

@@ -109,6 +109,72 @@ def orientg_kb_import_artifact(
     )
 
 
+@mcp.tool()
+def orientg_work_report_save_draft(
+    report_kind: str,
+    period: str = "",
+    title: str = "",
+    body_md: str = "",
+    report_id: str | None = None,
+    department_id: str | None = None,
+    hermes_session_key: str | None = None,
+) -> dict:
+    """写/改个人日周报或部门周报草稿（落 KB + 索引）。"""
+    return tools.orientg_work_report_save_draft(
+        "",
+        report_kind=report_kind,
+        period=period,
+        title=title,
+        body_md=body_md,
+        report_id=report_id,
+        department_id=department_id,
+        hermes_session_key=hermes_session_key,
+    )
+
+
+@mcp.tool()
+def orientg_work_report_finalize(
+    report_id: str,
+    hermes_session_key: str | None = None,
+) -> dict:
+    """定稿汇报；飞书镜像由编排器处理（未配置 skipped / 失败 failed）。"""
+    return tools.orientg_work_report_finalize(
+        "",
+        report_id=report_id,
+        hermes_session_key=hermes_session_key,
+    )
+
+
+@mcp.tool()
+def orientg_work_report_submit(
+    report_id: str,
+    hermes_session_key: str | None = None,
+) -> dict:
+    """提交部门周/月报：打开 allow_management 供管理层知识库浏览。"""
+    return tools.orientg_work_report_submit(
+        "",
+        report_id=report_id,
+        hermes_session_key=hermes_session_key,
+    )
+
+
+@mcp.tool()
+def orientg_work_report_list(
+    report_kind: str | None = None,
+    status: str | None = None,
+    limit: int = 50,
+    hermes_session_key: str | None = None,
+) -> dict:
+    """列出本人汇报；管理层可见已提交部门汇报。"""
+    return tools.orientg_work_report_list(
+        "",
+        report_kind=report_kind,
+        status=status,
+        limit=limit,
+        hermes_session_key=hermes_session_key,
+    )
+
+
 def main() -> None:
     mcp.run(transport="stdio")
 

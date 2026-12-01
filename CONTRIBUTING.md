@@ -9,6 +9,7 @@
 | API 契约 | [`specs/api/api-contract.md`](specs/api/api-contract.md) |
 | **UI/功能规制与实施计划** | [`specs/README.md`](specs/README.md) |
 | 排查手册、参考截图 | [`docs/README.md`](docs/README.md) |
+| 测试账户命名与清单 | [`docs/test-accounts.md`](docs/test-accounts.md)（先查表，勿随意建号） |
 | 强制约束、版本路线图（内网） | `规则/`、`规划/`（不上传远程仓库，见各目录 `文档索引.md`） |
 
 ---

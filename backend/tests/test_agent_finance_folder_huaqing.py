@@ -25,13 +25,13 @@ QUERY = "做一张可比公司E25和24年损益对比的表，仅依据知识库
 
 def _finance_token() -> str:
     ensure_department_test_user(
-        "finance_test",
+        "fin_pro01_member01",
         password="FinanceTest!2026",
         department=DEPARTMENT_FINANCE,
     )
     r = client.post(
         "/api/auth/login",
-        json={"username": "finance_test", "password": "FinanceTest!2026"},
+        json={"username": "fin_pro01_member01", "password": "FinanceTest!2026"},
     )
     assert r.status_code == 200, r.text
     return r.json()["token"]
