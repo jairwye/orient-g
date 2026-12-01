@@ -7,7 +7,8 @@ export function assistantMessageRowClass(isAgentView: boolean): string {
     : "flex w-[85%] max-w-[85%] min-w-0 gap-3";
 }
 
-/** 头像右侧气泡区：铺满行内剩余宽度（Agent 与汇报/对话同壳，避免短文气泡收缩）。 */
-export function assistantMessageBubbleWrapClass(isAgentView: boolean): string {
+/** 头像右侧气泡区：铺满行内剩余宽度（当前 Agent/汇报/对话同壳；保留参数以对齐 rowClass API）。 */
+export function assistantMessageBubbleWrapClass(_isAgentView: boolean): string {
+  void _isAgentView;
   return "min-w-0 flex-1";
 }

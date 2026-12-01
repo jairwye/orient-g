@@ -577,7 +577,7 @@ export function polishWorkReportBody(body_md: string, maxBulletChars = MAX_BULLE
     const lines: string[] = [];
     let prev = "";
     for (const ln of sec.split("\n")) {
-      let cur = ln.trim().replace(fillerRe, "");
+      const cur = ln.trim().replace(fillerRe, "");
       if (
         !cur ||
         isSynthSourceNoiseLine(cur) ||
@@ -910,7 +910,7 @@ export function splitProgressAndCarryover(text: string): {
   const markerRe = new RegExp(
     `(?:^|[\\n；;。]|[，,]\\s*|[-—–/｜|]\\s*)(${CARRYOVER_MARKER.source})`,
   );
-  let m = raw.match(markerRe);
+  const m = raw.match(markerRe);
   let cut: number | undefined = m?.index;
   if (cut !== undefined && m) {
     const afterPunct = raw.slice(cut).match(/^[\n；;。，,\-—–/｜|]\s*/);
@@ -1024,7 +1024,7 @@ export function scrubCarryoverFromProgressBody(body_md: string): string {
   }
 
   if (!moved.length) return body;
-  let out = replaceSection(
+  const out = replaceSection(
     body,
     "本期进展",
     keep.length ? keep.join("\n") : "（待补录）",
