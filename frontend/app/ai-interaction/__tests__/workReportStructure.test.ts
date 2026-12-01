@@ -22,7 +22,6 @@ import {
   mergeWorkReportBodyPreserve,
   nextCanonicalAskHints,
   nextGapQuestions,
-  normalizeHermesConfirmNoise,
   normalizeWorkReportAssistantMarkdown,
   parseHermesConfirmMarkdown,
   isFinalizeCtaLine,

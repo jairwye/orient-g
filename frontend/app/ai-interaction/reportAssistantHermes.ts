@@ -568,7 +568,7 @@ export async function requestHermesCrossPeriodNag(
       ...resolved,
       hermes_session_id: result.hermes_session_id,
     };
-  } catch (e) {
+  } catch {
     if (superseded()) {
       return { text: "", source: "fallback", aborted: true };
     }
