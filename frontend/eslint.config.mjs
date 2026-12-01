@@ -26,7 +26,7 @@ const eslintConfig = [
       // CI strict mode: existing codebase contains many pragmatic `any` / unused vars.
       // Keep strict on errors, not on these warnings, and gradually tighten later.
       "@typescript-eslint/no-explicit-any": "off",
-      "@typescript-eslint/no-unused-vars": "error",
+      "@typescript-eslint/no-unused-vars": ["error", { "argsIgnorePattern": "^_" }],
       "react-hooks/exhaustive-deps": "error",
       "@next/next/no-img-element": "error",
     },
