@@ -1,15 +1,15 @@
-# 人员结构深度档 + Hermes MCP 优化 — 设计说明
+﻿# 人员结构深度档 + Hermes MCP 优化 — 设计说明
 
 > **status:** superseded（2026-08-04）→ 见 [`specs/plans/1.2.3.c-personnel-browser-testing.md`](../../../specs/plans/1.2.3.c-personnel-browser-testing.md)、[`specs/plans/1.2.3.d-hermes-native-mcp-tdd.md`](../../../specs/plans/1.2.3.d-hermes-native-mcp-tdd.md)。下文为历史设计快照。
 
 ## 目标
 
-1. **finance_test + 竞品财报25** 复现与验收（不用 wangjia）。
+1. **fin_pro01_member01 + 竞品财报25** 复现与验收（不用 example_lead）。
 2. **验收通用化**：从问句提取对比主体 + KB probe 动态锚点，禁止 `1378`/`70.00` 硬编码。
 3. **MCP scope**：Hermes Runs 内 `orientg_kb_ask` 在 session kb_scope 缺失时继承 JWT ACL（与网关预检索一致）。
 4. **成稿格式**：统一对比表 + 口径说明 + 证据约束分析段（非 excerpt 堆砌）。
 5. **深度档**：Hermes 有成稿分析则保留；否则 structured report + 分析，而非 raw dump。
-6. **TDD + 浏览器 6 条** personnel 套件复跑通过，且 deep 要求 `hermes_orientg_kb_ask_calls >= 1`（finance_test live）。
+6. **TDD + 浏览器 6 条** personnel 套件复跑通过，且 deep 要求 `hermes_orientg_kb_ask_calls >= 1`（fin_pro01_member01 live）。
 
 ## 架构
 

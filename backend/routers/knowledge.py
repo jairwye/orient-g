@@ -44,6 +44,7 @@ from backend.services.kb_folders import (
     create_folder,
     delete_folder,
     ensure_private_folder,
+    folder_share_kinds_for_viewer,
     folder_visible_to_user,
     get_folder,
     list_folder_resources,
@@ -413,6 +414,13 @@ def kb_list_folders(request: Request):
                 continue
         ff = dict(f)
         ff["collection_ids"] = visible
+        # 非 owner 不得因 kind=Private + 公共挂载而把他人夹塞进「私人知识库」树
+        ff["share_kinds"] = folder_share_kinds_for_viewer(
+            f,
+            viewer_username=un,
+            visible_collection_ids=visible,
+            fixtures=fixtures,
+        )
         items.append(ff)
     return {"items": items}
 
@@ -1141,6 +1149,35 @@ async def knowledge_upload_my_document(
         "source_hash": computed_hash,
         "queued": True,
     }
+
+
+@router.get("/my-documents/{doc_id}/text")
+def knowledge_my_document_text(doc_id: str, request: Request):
+    """只读 Markdown/文本预览（知识库「查看」/ 深链落地）。"""
+    un = _get_username_from_request(request)
+    if not un:
+        raise HTTPException(status_code=401, detail="not authenticated")
+    fixtures = load_fixtures()
+    tenant_id = fixtures.get("tenant_id") or "tenant1"
+    did = (doc_id or "").strip()
+    if not did:
+        raise HTTPException(status_code=400, detail="doc_id required")
+    owner = kb_docs.get_document_owner(tenant_id, did)
+    if not owner:
+        raise HTTPException(status_code=404, detail="not found")
+    token = _get_token_from_request(request) or ""
+    scope = compute_acl_scope(token, fixtures=fixtures)
+    # 与 RAG/ACL 一致：夹已分享到可见知识库时，子文档在 allowed_doc_ids 中，
+    # 即使 doc assignment 仍仅挂 owner 私有 collection（周月报挂公共库常见脏态）。
+    allowed_docs = set(scope.get("allowed_doc_ids") or [])
+    allowed_cols = set(scope.get("allowed_collection_ids") or [])
+    cids = set(kb_docs.get_doc_collection_ids(tenant_id, did) or [])
+    if owner != un and did not in allowed_docs and not (cids & allowed_cols):
+        raise HTTPException(status_code=403, detail="forbidden")
+    payload = kb_docs.read_user_document_text(tenant_id, did)
+    if not payload:
+        raise HTTPException(status_code=404, detail="not found")
+    return {"ok": True, "doc_id": did, **payload}
 
 
 @router.delete("/my-documents/{doc_id}")

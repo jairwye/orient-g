@@ -15,22 +15,18 @@ BRIDGE_SECRET = (settings.orientg_mcp_bridge_secret or settings.auth_secret or "
 BASE = (settings.orientg_internal_base_url or "http://127.0.0.1:8000").rstrip("/")
 HERMES = (settings.hermes_base_url or "http://127.0.0.1:8642").rstrip("/")
 HERMES_TOKEN = (settings.hermes_internal_token or "").strip()
-FINANCE_USER = "finance_test"
+FINANCE_USER = "fin_pro01_member01"
 VERIFY_CHAT_ID = "s_mcp_bridge_verify"
 VERIFY_SESSION_KEY = f"orientg-{FINANCE_USER}--{VERIFY_CHAT_ID}"
 
 
-def _finance_test_password() -> str:
-    pw = (os.environ.get("ORIENTG_FINANCE_TEST_PASSWORD") or "").strip()
-    if not pw:
-        raise SystemExit(
-            "Set ORIENTG_FINANCE_TEST_PASSWORD (no default credential in repo)."
-        )
-    return pw
+def _fin_pro01_member01_password() -> str:
+    # 明文见 docs/test-accounts.md；可用 ORIENTG_FINANCE_TEST_PASSWORD 覆盖
+    return (os.environ.get("ORIENTG_FINANCE_TEST_PASSWORD") or "FinanceTest!2026").strip()
 
 
 def main() -> int:
-    FINANCE_PASS = _finance_test_password()
+    FINANCE_PASS = _fin_pro01_member01_password()
     results: list[tuple[str, bool, str]] = []
 
     # 1) backend health
@@ -82,9 +78,9 @@ def main() -> int:
         )
         user_jwt = (lr.json().get("token") or lr.json().get("access_token") or "").strip()
         ok_login = lr.status_code == 200 and bool(user_jwt)
-        results.append(("finance_test login", ok_login, str(lr.status_code)))
+        results.append(("fin_pro01_member01 login", ok_login, str(lr.status_code)))
     except Exception as e:
-        results.append(("finance_test login", False, str(e)))
+        results.append(("fin_pro01_member01 login", False, str(e)))
 
     if user_jwt:
         try:

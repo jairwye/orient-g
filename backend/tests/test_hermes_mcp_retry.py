@@ -156,7 +156,7 @@ def test_stream_runs_mcp_retry_when_first_run_zero_tools(
             events = list(
                 __import__("backend.services.hermes_client", fromlist=["stream_agent_chat_runs"]).stream_agent_chat_runs(
                     messages=[{"role": "user", "content": "对比分析YYCQ和可比公司A25年的人员结构"}],
-                    username="finance_test",
+                    username="fin_pro01_member01",
                     user_token="tok",
                     kb_scope={"selected_folder_ids": ["f1"]},
                     orientg_route="hermes_full",
@@ -248,7 +248,7 @@ def test_stream_runs_verify_continue_when_single_kb_ask(
                             "content": "对比分析YYCQ和可比公司A25年的人员结构",
                         }
                     ],
-                    username="finance_test",
+                    username="fin_pro01_member01",
                     user_token="tok",
                     kb_scope={"selected_folder_ids": ["f1"]},
                     orientg_route="hermes_full",
@@ -355,7 +355,7 @@ def test_write_final_when_mcp_done_but_only_process_draft_no_abort(
                             "content": "对比分析YYCQ和可比公司A25年的人员结构",
                         }
                     ],
-                    username="finance_test",
+                    username="fin_pro01_member01",
                     user_token="tok",
                     kb_scope={"selected_folder_ids": ["f1"]},
                     orientg_route="hermes_full",
@@ -452,7 +452,7 @@ def test_write_final_when_kb0_substantive_process_draft_skips_mcp_retry(
                             "content": "对比分析YYCQ和可比公司A25年的人员结构",
                         }
                     ],
-                    username="finance_test",
+                    username="fin_pro01_member01",
                     user_token="tok",
                     kb_scope={"selected_folder_ids": ["f1"]},
                     orientg_route="hermes_full",
@@ -592,7 +592,7 @@ def test_stream_runs_write_final_after_kb_ask_loop(
                         fromlist=["stream_agent_chat_runs"],
                     ).stream_agent_chat_runs(
                         messages=[{"role": "user", "content": personnel_q}],
-                        username="finance_test",
+                        username="fin_pro01_member01",
                         user_token="tok",
                         kb_scope={"selected_folder_ids": ["f1"]},
                         orientg_route="hermes_full",
@@ -689,7 +689,7 @@ def test_stream_runs_write_final_after_forbidden_with_kb(
                         fromlist=["stream_agent_chat_runs"],
                     ).stream_agent_chat_runs(
                         messages=[{"role": "user", "content": finance_q}],
-                        username="finance_test",
+                        username="fin_pro01_member01",
                         user_token="tok",
                         kb_scope={"selected_folder_ids": ["f1"]},
                         orientg_route="hermes_full",
@@ -814,7 +814,7 @@ def test_skip_mcp_retry_when_user_facing_final_already_ready(
                             "content": "对比分析YYCQ和可比公司A25年的人员结构",
                         }
                     ],
-                    username="finance_test",
+                    username="fin_pro01_member01",
                     user_token="tok",
                     kb_scope={"selected_folder_ids": ["f1"]},
                     orientg_route="hermes_full",
@@ -921,7 +921,7 @@ def test_mcp_retry_failure_preserves_prior_user_facing_draft(
                                     "content": "对比分析YYCQ和可比公司A25年的人员结构",
                                 }
                             ],
-                            username="finance_test",
+                            username="fin_pro01_member01",
                             user_token="tok",
                             kb_scope={"selected_folder_ids": ["f1"]},
                             orientg_route="hermes_full",
@@ -1055,7 +1055,7 @@ def test_tool_name_field_events_prevent_false_mcp_retry(
                             "content": "对比分析YYCQ和可比公司A25年的人员结构",
                         }
                     ],
-                    username="finance_test",
+                    username="fin_pro01_member01",
                     user_token="tok",
                     kb_scope={"selected_folder_ids": ["f1"]},
                     orientg_route="hermes_full",
@@ -1152,7 +1152,7 @@ def test_orphan_tool_completed_prevents_false_mcp_retry(
                             "content": "对比分析YYCQ和可比公司A25年的人员结构",
                         }
                     ],
-                    username="finance_test",
+                    username="fin_pro01_member01",
                     user_token="tok",
                     kb_scope={"selected_folder_ids": ["f1"]},
                     orientg_route="hermes_full",
@@ -1251,7 +1251,7 @@ def test_skip_mcp_retry_when_substantive_process_draft_ready(
                             "content": "对比分析YYCQ和可比公司A25年的人员结构",
                         }
                     ],
-                    username="finance_test",
+                    username="fin_pro01_member01",
                     user_token="tok",
                     kb_scope={"selected_folder_ids": ["f1"]},
                     orientg_route="hermes_full",
@@ -1360,7 +1360,7 @@ def test_mcp_retry_failure_restores_even_after_partial_junk(
                                     "content": "对比分析YYCQ和可比公司A25年的人员结构",
                                 }
                             ],
-                            username="finance_test",
+                            username="fin_pro01_member01",
                             user_token="tok",
                             kb_scope={"selected_folder_ids": ["f1"]},
                             orientg_route="hermes_full",

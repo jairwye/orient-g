@@ -30,7 +30,7 @@ def _reset():
     shared.reset_for_tests()
 
 
-def _jwt(sub: str = "finance_test") -> str:
+def _jwt(sub: str = "fin_pro01_member01") -> str:
     return jwt.encode(
         {"sub": sub, "iat": int(time.time()), "exp": int(time.time()) + 3600},
         settings.auth_secret,
@@ -281,7 +281,7 @@ def test_orientg_kb_ask_mcp_reply_has_excerpt_body(mock_ask):
         sk = _register_session(
             tok,
             "s_mcp_excerpt",
-            username="finance_test",
+            username="fin_pro01_member01",
             orientg_chat_session_id="s_mcp_excerpt",
             kb_scope={"selected_folder_ids": [FOLDER_JINGPIN_CAIBAO_25]},
             orientg_route="hermes_full",

@@ -31,7 +31,7 @@ def _reset():
     shared.reset_for_tests()
 
 
-def _jwt(sub: str = "finance_test") -> str:
+def _jwt(sub: str = "fin_pro01_member01") -> str:
     return jwt.encode(
         {"sub": sub, "iat": int(time.time()), "exp": int(time.time()) + 3600},
         settings.auth_secret,
@@ -45,7 +45,7 @@ def test_mcp_kb_scope_token_acl_when_session_empty():
     sk = _register_session(
         tok,
         "s_personnel_acl",
-        username="finance_test",
+        username="fin_pro01_member01",
         orientg_chat_session_id="s_personnel_acl",
         kb_scope={},
         orientg_route="hermes_full",
@@ -64,7 +64,7 @@ def test_mcp_kb_scope_empty_lists_falls_to_token_acl():
     sk = _register_session(
         tok,
         "s_personnel_empty_lists",
-        username="finance_test",
+        username="fin_pro01_member01",
         orientg_chat_session_id="s_personnel_empty_lists",
         kb_scope={
             "selected_folder_ids": [],
@@ -87,7 +87,7 @@ def test_mcp_kb_ask_ignores_hermes_hallucinated_collections_keeps_session_folder
     sk = _register_session(
         tok,
         "s_scope_shortcircuit",
-        username="finance_test",
+        username="fin_pro01_member01",
         orientg_chat_session_id="s_scope_shortcircuit",
         kb_scope={"selected_folder_ids": [FOLDER_JINGPIN_CAIBAO_25]},
         orientg_route="hermes_full",
@@ -124,7 +124,7 @@ def test_mcp_kb_ask_personnel_after_register_session_persists_to_db():
     sk = _register_session(
         tok,
         "s_personnel_tdd",
-        username="finance_test",
+        username="fin_pro01_member01",
         orientg_chat_session_id="s_personnel_tdd",
         kb_scope={"selected_folder_ids": [FOLDER_JINGPIN_CAIBAO_25]},
         orientg_route="hermes_full",
@@ -151,7 +151,7 @@ def test_mcp_list_docs_uses_session_folder_when_no_folder_id():
     sk = _register_session(
         tok,
         "s_personnel_list",
-        username="finance_test",
+        username="fin_pro01_member01",
         orientg_chat_session_id="s_personnel_list",
         kb_scope={"selected_folder_ids": [FOLDER_JINGPIN_CAIBAO_25]},
         orientg_route="hermes_full",

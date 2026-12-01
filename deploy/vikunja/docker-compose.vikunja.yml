@@ -1,0 +1,59 @@
+# Vikunja 栈（1.2.4.d · 团队待办权威）
+# 与 Orient-G 业务栈隔离：独立 Postgres、独立 volume；仅内网暴露。
+#
+# 启动（在本目录或传入本文件）：
+#   cp .env.example .env   # 填强随机口令与 PUBLIC URL；勿提交 .env
+#   docker compose -f docker-compose.vikunja.yml --env-file .env up -d
+#
+# 端口 / 口令一律环境变量注入；仓库不写真实内网 IP 或生产密钥。
+# 运维与账号手册：同目录 README.md
+
+services:
+  vikunja:
+    image: ${VIKUNJA_IMAGE:-vikunja/vikunja:latest}
+    container_name: vikunja
+    restart: unless-stopped
+    ports:
+      # 默认只绑本机；生产改为内网 IP 或 0.0.0.0 + 防火墙收窄
+      - "${VIKUNJA_BIND_IP:-127.0.0.1}:${VIKUNJA_HOST_PORT:-3456}:3456"
+    environment:
+      VIKUNJA_SERVICE_PUBLICURL: ${VIKUNJA_PUBLIC_URL:?set VIKUNJA_PUBLIC_URL}
+      VIKUNJA_SERVICE_JWTSECRET: ${VIKUNJA_JWT_SECRET:?set VIKUNJA_JWT_SECRET}
+      # 内网显式开通：关闭自助注册（开通流程见 README D2b）
+      VIKUNJA_SERVICE_ENABLEREGISTRATION: ${VIKUNJA_ENABLE_REGISTRATION:-false}
+      VIKUNJA_DATABASE_TYPE: postgres
+      VIKUNJA_DATABASE_HOST: vikunja-db
+      VIKUNJA_DATABASE_USER: ${VIKUNJA_DB_USER:-vikunja}
+      VIKUNJA_DATABASE_PASSWORD: ${VIKUNJA_DB_PASSWORD:?set VIKUNJA_DB_PASSWORD}
+      VIKUNJA_DATABASE_DATABASE: ${VIKUNJA_DB_NAME:-vikunja}
+      TZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      - vikunja-files:/app/vikunja/files
+    depends_on:
+      vikunja-db:
+        condition: service_healthy
+
+  vikunja-db:
+    image: ${VIKUNJA_POSTGRES_IMAGE:-postgres:16-alpine}
+    container_name: vikunja-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${VIKUNJA_DB_USER:-vikunja}
+      POSTGRES_PASSWORD: ${VIKUNJA_DB_PASSWORD:?set VIKUNJA_DB_PASSWORD}
+      POSTGRES_DB: ${VIKUNJA_DB_NAME:-vikunja}
+      TZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      - vikunja-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${VIKUNJA_DB_USER:-vikunja} -d ${VIKUNJA_DB_NAME:-vikunja}",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  vikunja-files:
+  vikunja-pgdata:

@@ -25,7 +25,7 @@ from backend.services.knowledge_pipeline import ask_knowledge
 
 client = TestClient(app)
 FINANCE_TEST_PASSWORD = "FinanceTest!2026"
-FINANCE_USER = "finance_test"
+FINANCE_USER = "fin_pro01_member01"
 QUERY = "出具一份可比公司E25、24两年损益的对比分析表，仅依据知识库证据。"
 
 

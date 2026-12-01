@@ -560,6 +560,51 @@ def folder_visible_to_user(
     return bool(owner and owner == (username or "").strip())
 
 
+def folder_share_kinds_for_viewer(
+    folder: dict[str, Any],
+    *,
+    viewer_username: str,
+    visible_collection_ids: list[str] | None,
+    fixtures: dict[str, Any] | None = None,
+) -> list[str]:
+    """
+    给知识库左侧树用的 share_kinds（按当前查看者裁剪）。
+
+    个人周月报 kind 仍为 Private，但受控挂到部门公共 collection 后，负责人也能看见该夹。
+    若仍把 DB kind=Private 并入 share_kinds，夹会出现在**负责人自己的「私人知识库」**根下
+    （占位父夹 f_private_* 又被 UI 隐藏，于是成员周月报变成私人树顶层节点）。
+
+    规则：仅 owner 保留 Private（及 DB primary kind）；非 owner 只暴露可见共享 collection 推导出的 kind。
+    """
+    fx = fixtures if isinstance(fixtures, dict) else {}
+    if not fx:
+        try:
+            from backend.services.knowledge_acl import load_fixtures
+
+            fx = load_fixtures()
+        except Exception:
+            fx = {}
+    owner = (str(folder.get("owner_username") or "").strip() or "")
+    viewer = (viewer_username or "").strip()
+    is_owner = bool(owner and owner == viewer)
+    from_cols = share_kinds_for_collection_ids(fx, list(visible_collection_ids or []))
+    primary = str(folder.get("kind") or "").strip() or "Private"
+    out: list[str] = []
+    seen: set[str] = set()
+    seeds = [primary, *from_cols] if is_owner else list(from_cols)
+    for k in seeds:
+        kk = str(k or "").strip()
+        if not kk:
+            continue
+        if (not is_owner) and kk == "Private":
+            continue
+        if kk in seen:
+            continue
+        seen.add(kk)
+        out.append(kk)
+    return out
+
+
 def collect_doc_ids_in_visible_folders(
     tenant_id: str,
     *,

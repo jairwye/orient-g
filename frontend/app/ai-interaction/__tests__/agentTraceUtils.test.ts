@@ -256,6 +256,22 @@ describe("hydrateChatMessage", () => {
     expect(m?.agentReasoning).toBe("思考片段");
     expect(m?.agentMeta?.agent_tier).toBe(2);
   });
+
+  it("restores work report public_card", () => {
+    const m = hydrateChatMessage({
+      role: "assistant",
+      content: "已定稿",
+      public_card: {
+        title: "今日日报",
+        report_kind: "personal_daily",
+        period: "2026-10-29",
+        status: "finalized",
+        doc_id: "doc1",
+      },
+    });
+    expect(m?.public_card?.title).toBe("今日日报");
+    expect(m?.public_card?.status).toBe("finalized");
+  });
 });
 
 describe("chatMessagesSnapshotEqual", () => {
@@ -277,11 +293,18 @@ describe("mergeAssistantOnAgentDone", () => {
     const out = mergeAssistantOnAgentDone(msg, {
       content: "正文",
       agentMeta: meta,
+      public_card: {
+        title: "部门周报",
+        report_kind: "dept_weekly",
+        status: "submitted",
+        doc_id: "d9",
+      },
       appendMetaTrace: true,
     });
     expect(out.content).toBe("正文");
     expect(out.agentTrace?.length).toBeGreaterThanOrEqual(2);
     expect(out.agentMeta?.agent_route).toBe("hermes_lite");
+    expect(out.public_card?.status).toBe("submitted");
     expect(out.streamStatus).toBeUndefined();
   });
 });

@@ -3,7 +3,7 @@
 | 字段 | 值 |
 |------|-----|
 | **status** | `baseline` |
-| **日期** | 2026-05-21 |
+| **日期** | 2026-11-03 |
 | **路由** | `/ai-interaction` |
 | **实现主文件** | `frontend/app/ai-interaction/page.tsx` |
 | **参考（非规制）** | [docs/reference/kimi-ui-reference.md](../../docs/reference/kimi-ui-reference.md) |
@@ -27,10 +27,11 @@
 |------|------|
 | 标题 | `AI内网`，`text-2xl`，`pt-6 md:pt-8` |
 | 新对话 | 左对齐按钮，`Plus` 图标 + 文案 |
-| 智能体 | 可点击，`Bot` 图标；激活时图标色 `AGENT_CHART_ACCENT_CLASS.icon`（见 §5.1）；展示文案见 `frontend/app/lib/ui_labels.ts` |
+| 智能体 | 可点击，`Bot` 图标；激活时图标色 `AGENT_CHART_ACCENT_CLASS.icon`（见 §5.1）；展示文案见 `frontend/app/lib/ui_labels.ts`。**每次进入开新空会话**（不自动续上次）；已在空白智能体草稿上再点 → 不重复创建。空白草稿仅留内存、**有用户消息/附件后才 upsert 进「历史对话」**（hydrate 亦剔除空条目）；汇报助理同：欢迎语-only 不进历史 |
 | 工作空间 | 可点击，`Folder` 图标；激活时 `bg-zinc-800/60` |
+| 汇报助理 | 可点击，`ClipboardList` 图标；与智能体/工作空间**并列**（1.2.4.a A7）；文案 `UI_REPORT_ASSISTANT`；受众门禁同 `view_business_dashboard` / 管理员；URL `?view=report`。**每次进入开新空会话**；欢迎语/chip 开场不算历史，**至少一条用户消息**（或已有 body_md/report_id）才 stub 进侧栏；底栏输入壳与智能体 composer 对齐（`composerChrome`） |
 | 历史对话 | **仅分组标题**（`History` 图标），不可当作会话项 |
-| 会话列表 | 位于「历史对话」**之下**，见 §2.2 |
+| 会话列表 | 位于「历史对话」**之下**，见 §2.2。**唯一**恢复入口：点选条目才载入该会话（汇报 stub → `view=report` + 面板 restore）；进入页 / 点「智能体」「汇报助理」均不自动跳进上次历史 |
 
 ### 2.2 历史会话列表
 
@@ -119,15 +120,16 @@ chatContentInnerClass, chatMessagesStackClass, chatScrollToBottomBtnClass
 
 | 元素 | 规制 |
 |------|------|
-| 顶栏 | `headerBar`：`border-blue-900/45` + `bg-blue-950/30`；标题 `headerTitle`；说明 `headerDesc`（zinc 次级文案） |
+| 顶栏 | 共用组件 `AiPanelHeaderBar`：`headerBar`（`border-blue-900/45` + `bg-blue-950/30`）贴圆角框顶；标题 `headerTitle`；说明 `headerDesc`；全宽**单行**（`min-h-8` + 说明 `truncate`，智能体/汇报助理同高；非 `max-w-3xl`） |
 | 模式切换 | 快速 / 标准 / 深度；容器 `modeGroup`；选中 `modeActive`，未选 `modeIdle`；请求体 `agent_mode` |
+| 汇报助理顶栏 | 同 `AiPanelHeaderBar` + 同 accent（见 [`1.2.4.a-页面汇报闭环-ui.md`](1.2.4.a-页面汇报闭环-ui.md)）；右侧仅轻量单控，无 chip 墙 |
 | 流式状态（助手气泡内） | 左边线 `streamStatusBorder`；文案 `text-zinc-500`；**不用**顶栏独立状态区 |
 | 执行过程（Hermes） | 可折叠 `AgentTracePanel`（`w-full`，与正文同宽）；`status` / `tool` / `thinking` / `meta`；**Tier 1/2 过程稿完整在此，主气泡仅终稿**（`done`/`replace_reply`）；Agent 助手行 `assistantMessageRowClass(true)` 占满 `max-w-3xl` 内容列 |
 | 侧栏 Agent 入口 | 激活时 Bot 图标 `icon` |
 
 详见 [`specs/ui/1.2.3-agent-page.md`](1.2.3-agent-page.md)。
 
-输入区：右下角展示当前 LLM 模型名（`/api/ai-interaction/models` + 响应 `llm_model`）；「+」等菜单**向上弹出**。
+输入区：右下角展示当前 LLM 模型名（`/api/ai-interaction/models` + 响应 `llm_model`）；「+」等菜单**向上弹出**。贴底壳层类名见 `composerChrome.ts`；**汇报助理**底栏复用同一 dock / max-w-3xl / 输入卡 / 圆钮发送（无消息区横线）。
 
 ---
 
@@ -163,6 +165,8 @@ chatContentInnerClass, chatMessagesStackClass, chatScrollToBottomBtnClass
 - [ ] 用户/助手气泡色与 `BUSINESS_CHART_COLORS` 一致。
 - [ ] Agent 顶栏 / 历史 Bot 图标 / 模式切换 / 流式左边线使用 `AGENT_CHART_ACCENT_CLASS`，无 violet 套系。
 - [ ] 切换历史会话不重排列表顶。
+- [ ] 侧栏「智能体」/「汇报助理」点入不新增空历史行；发首条用户消息后才出现；重复点入空白草稿不堆条目。
+- [ ] 汇报助理底栏输入宽高/圆角/发送钮与智能体贴底 composer 视觉一致。
 
 ---
 

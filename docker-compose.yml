@@ -120,6 +120,8 @@ services:
     environment:
       API_URL: http://backend:8000
       API_BASE_SERVER: http://backend:8000
+      # 1.2.4.d：/utils「团队待办」新标签；与 deploy/vikunja 栈 PUBLIC URL 对齐（可空=入口降级为未配置）
+      VIKUNJA_PUBLIC_URL: ${VIKUNJA_PUBLIC_URL:-}
     depends_on:
       - backend
     restart: unless-stopped

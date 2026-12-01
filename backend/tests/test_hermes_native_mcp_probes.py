@@ -30,7 +30,7 @@ LIVE_KB = pytest.mark.skipif(
 )
 
 
-def _jwt(sub: str = "finance_test") -> str:
+def _jwt(sub: str = "fin_pro01_member01") -> str:
     return jwt.encode(
         {"sub": sub, "iat": int(time.time()), "exp": int(time.time()) + 3600},
         settings.auth_secret,
@@ -52,7 +52,7 @@ def native_session(monkeypatch):
     sk = _register_session(
         tok,
         f"s_probe_{int(time.time() * 1000)}",
-        username="finance_test",
+        username="fin_pro01_member01",
         orientg_chat_session_id=f"s_probe_{int(time.time())}",
         kb_scope={"selected_folder_ids": [FOLDER_JINGPIN_CAIBAO_25]},
         orientg_route="hermes_full",

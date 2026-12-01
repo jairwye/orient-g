@@ -270,7 +270,7 @@ def test_stream_runs_emits_gateway_primer_before_hermes_done(
             events = list(
                 __import__("backend.services.hermes_client", fromlist=["stream_agent_chat_runs"]).stream_agent_chat_runs(
                     messages=[{"role": "user", "content": PERSONNEL_QUERY}],
-                    username="finance_test",
+                    username="fin_pro01_member01",
                     user_token="tok",
                     kb_scope={"selected_folder_ids": ["f1"]},
                     orientg_route="hermes_full",
@@ -376,7 +376,7 @@ def test_stream_runs_skips_primer_when_native_personnel(
             events = list(
                 __import__("backend.services.hermes_client", fromlist=["stream_agent_chat_runs"]).stream_agent_chat_runs(
                     messages=[{"role": "user", "content": PERSONNEL_QUERY}],
-                    username="finance_test",
+                    username="fin_pro01_member01",
                     user_token="tok",
                     kb_scope={"selected_folder_ids": ["f1"]},
                     orientg_route="hermes_full",

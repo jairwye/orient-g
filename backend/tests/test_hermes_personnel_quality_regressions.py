@@ -256,7 +256,7 @@ def test_no_forced_round1_cut_while_composing_table(
                         fromlist=["stream_agent_chat_runs"],
                     ).stream_agent_chat_runs(
                         messages=[{"role": "user", "content": PERSONNEL_QUERY}],
-                        username="finance_test",
+                        username="fin_pro01_member01",
                         user_token="tok",
                         kb_scope={"selected_folder_ids": ["f1"]},
                         orientg_route="hermes_full",
@@ -344,7 +344,7 @@ def test_write_final_followup_timeout_salvages_and_heartbeats(
                     fromlist=["stream_agent_chat_runs"],
                 ).stream_agent_chat_runs(
                     messages=[{"role": "user", "content": PERSONNEL_QUERY}],
-                    username="finance_test",
+                    username="fin_pro01_member01",
                     user_token="tok",
                     kb_scope={"selected_folder_ids": ["f1"]},
                     orientg_route="hermes_full",
@@ -432,7 +432,7 @@ def test_kb1_with_user_facing_skips_verify_chain(
                     fromlist=["stream_agent_chat_runs"],
                 ).stream_agent_chat_runs(
                     messages=[{"role": "user", "content": PERSONNEL_QUERY}],
-                    username="finance_test",
+                    username="fin_pro01_member01",
                     user_token="tok",
                     kb_scope={"selected_folder_ids": ["f1"]},
                     orientg_route="hermes_full",

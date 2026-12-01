@@ -21,13 +21,13 @@ client = TestClient(app)
 
 def _finance_token() -> str:
     ensure_department_test_user(
-        "finance_test",
+        "fin_pro01_member01",
         password="FinanceTest!2026",
         department=DEPARTMENT_FINANCE,
     )
     r = client.post(
         "/api/auth/login",
-        json={"username": "finance_test", "password": "FinanceTest!2026"},
+        json={"username": "fin_pro01_member01", "password": "FinanceTest!2026"},
     )
     assert r.status_code == 200, r.text
     return r.json()["token"]
@@ -41,7 +41,7 @@ def test_finance_acl_includes_docs_in_shared_dept_folder():
     subtree = set(collect_subtree_doc_ids("tenant1", FOLDER_JINGPIN_CAIBAO_25))
     assert len(subtree) > 50, "folder should have many docs"
     assert HUAQING_DOC_IN_FOLDER in subtree
-    assert HUAQING_DOC_IN_FOLDER in allowed, "shared folder docs must be readable by finance_test"
+    assert HUAQING_DOC_IN_FOLDER in allowed, "shared folder docs must be readable by fin_pro01_member01"
 
 
 def test_collect_doc_ids_in_visible_folders_matches_visibility_rule():
@@ -50,7 +50,7 @@ def test_collect_doc_ids_in_visible_folders_matches_visibility_rule():
     scope = compute_acl_scope(token, fixtures=fixtures)
     via_folder = collect_doc_ids_in_visible_folders(
         "tenant1",
-        username="finance_test",
+        username="fin_pro01_member01",
         allowed_collection_ids=set(scope.get("allowed_collection_ids") or []),
     )
     assert HUAQING_DOC_IN_FOLDER in via_folder

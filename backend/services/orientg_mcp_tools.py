@@ -685,3 +685,187 @@ def orientg_kb_import_artifact(
         folder_id=folder_id,
         hermes_session_key=hermes_session_key,
     )
+
+
+def _work_report_ctx(
+    user_token: str,
+    hermes_session_key: str | None,
+    *,
+    tool: str,
+) -> tuple[str, str, str] | dict[str, Any]:
+    """返回 (effective_token, tenant_id, username) 或 deny dict。"""
+    effective_token = resolve_user_token(user_token, hermes_session_key)
+    fixtures = load_fixtures()
+    tenant_id = fixtures.get("tenant_id") or "tenant1"
+    username = _username_from_token(effective_token)
+    denied = _require_mcp_user_token(
+        effective_token,
+        hermes_session_key,
+        tool=tool,
+        tenant_id=tenant_id,
+        username=username,
+    )
+    if denied:
+        return denied
+    if not username:
+        return _deny(tool, "invalid_token", tenant_id=tenant_id, username=None)
+    return effective_token, tenant_id, username
+
+
+def orientg_work_report_save_draft(
+    user_token: str,
+    *,
+    report_kind: str,
+    period: str = "",
+    title: str = "",
+    body_md: str = "",
+    report_id: str | None = None,
+    department_id: str | None = None,
+    hermes_session_key: str | None = None,
+) -> dict[str, Any]:
+    """写/改汇报草稿到 KB + work_report_index。"""
+    from backend.services.work_report_orchestrator import WorkReportError, public_card, save_draft
+
+    ctx = _work_report_ctx(user_token, hermes_session_key, tool="orientg_work_report_save_draft")
+    if isinstance(ctx, dict):
+        return ctx
+    _, tenant_id, username = ctx
+    try:
+        row = save_draft(
+            tenant_id,
+            username,
+            report_kind=report_kind,
+            period=period,
+            title=title,
+            body_md=body_md,
+            report_id=report_id,
+            department_id=department_id,
+        )
+    except WorkReportError as e:
+        return _deny(
+            "orientg_work_report_save_draft",
+            e.code,
+            tenant_id=tenant_id,
+            username=username,
+            extra={"message": e.message},
+        )
+    _audit(
+        tenant_id,
+        username=username,
+        tool="orientg_work_report_save_draft",
+        meta={"report_id": row.get("report_id"), "doc_id": row.get("doc_id")},
+    )
+    card = public_card(row)
+    from backend.services.work_report_card_bridge import publish_public_card
+
+    publish_public_card(hermes_session_key, card)
+    return {"ok": True, "report": row, "card": card}
+
+
+def orientg_work_report_finalize(
+    user_token: str,
+    *,
+    report_id: str,
+    hermes_session_key: str | None = None,
+) -> dict[str, Any]:
+    """定稿；飞书镜像见 1.2.4.b（未配置 skipped / 失败 failed 可重试）。"""
+    from backend.services.work_report_orchestrator import WorkReportError, finalize, public_card
+
+    ctx = _work_report_ctx(user_token, hermes_session_key, tool="orientg_work_report_finalize")
+    if isinstance(ctx, dict):
+        return ctx
+    _, tenant_id, username = ctx
+    try:
+        row = finalize(tenant_id, username, report_id)
+    except WorkReportError as e:
+        return _deny(
+            "orientg_work_report_finalize",
+            e.code,
+            tenant_id=tenant_id,
+            username=username,
+            extra={"message": e.message},
+        )
+    _audit(
+        tenant_id,
+        username=username,
+        tool="orientg_work_report_finalize",
+        meta={
+            "report_id": row.get("report_id"),
+            "doc_id": row.get("doc_id"),
+            "feishu_sync_status": row.get("feishu_sync_status"),
+        },
+    )
+    card = public_card(row)
+    from backend.services.work_report_card_bridge import publish_public_card
+
+    publish_public_card(hermes_session_key, card)
+    return {"ok": True, "report": row, "card": card}
+
+
+def orientg_work_report_submit(
+    user_token: str,
+    *,
+    report_id: str,
+    hermes_session_key: str | None = None,
+) -> dict[str, Any]:
+    """部门周/月报提交管理层（allow_management）。"""
+    from backend.services.work_report_orchestrator import WorkReportError, public_card, submit
+
+    ctx = _work_report_ctx(user_token, hermes_session_key, tool="orientg_work_report_submit")
+    if isinstance(ctx, dict):
+        return ctx
+    _, tenant_id, username = ctx
+    try:
+        row = submit(tenant_id, username, report_id)
+    except WorkReportError as e:
+        return _deny(
+            "orientg_work_report_submit",
+            e.code,
+            tenant_id=tenant_id,
+            username=username,
+            extra={"message": e.message},
+        )
+    _audit(
+        tenant_id,
+        username=username,
+        tool="orientg_work_report_submit",
+        meta={"report_id": row.get("report_id"), "doc_id": row.get("doc_id")},
+    )
+    card = public_card(row)
+    from backend.services.work_report_card_bridge import publish_public_card
+
+    publish_public_card(hermes_session_key, card)
+    return {"ok": True, "report": row, "card": card}
+
+
+def orientg_work_report_list(
+    user_token: str,
+    *,
+    report_kind: str | None = None,
+    status: str | None = None,
+    period: str | None = None,
+    limit: int = 50,
+    hermes_session_key: str | None = None,
+) -> dict[str, Any]:
+    """列出本人汇报；管理层另可见已提交部门汇报。可按 period 精确过滤。"""
+    from backend.services.work_report_orchestrator import list_reports
+
+    ctx = _work_report_ctx(user_token, hermes_session_key, tool="orientg_work_report_list")
+    if isinstance(ctx, dict):
+        return ctx
+    _, tenant_id, username = ctx
+    items = list_reports(
+        tenant_id,
+        username,
+        report_kind=report_kind,
+        status=status,
+        period=period,
+        limit=limit,
+    )
+    _audit(
+        tenant_id,
+        username=username,
+        tool="orientg_work_report_list",
+        meta={"count": len(items)},
+    )
+    return {"ok": True, "items": items}

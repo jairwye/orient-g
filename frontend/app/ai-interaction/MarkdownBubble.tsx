@@ -2,6 +2,11 @@
 
 import type { ReactNode } from "react";
 import { normalizeAssistantMarkdown } from "./markdownNormalize";
+import {
+  isSoftThemeBoldPara,
+  SECTION_HEADING_CLASS,
+  SOFT_THEME_CLASS,
+} from "./markdownBubbleTheme";
 
 /** 助手消息：轻量 Markdown（表格、标题、加粗），避免管道符表格挤成一行。 */
 
@@ -88,10 +93,21 @@ function parseBlocks(text: string): Block[] {
   return blocks;
 }
 
-function renderInline(text: string): ReactNode[] {
+function renderInline(text: string, opts?: { softTheme?: boolean }): ReactNode[] {
   const parts = text.split(/(\*\*[^*]+\*\*)/g);
   return parts.map((p, idx) => {
     if (p.startsWith("**") && p.endsWith("**")) {
+      if (opts?.softTheme) {
+        return (
+          <strong
+            key={idx}
+            data-soft-theme="true"
+            className={SOFT_THEME_CLASS}
+          >
+            {p.slice(2, -2)}
+          </strong>
+        );
+      }
       return (
         <strong key={idx} className="font-semibold text-zinc-100">
           {p.slice(2, -2)}
@@ -110,15 +126,14 @@ export function MarkdownBubble({ text }: { text: string }) {
     <div className="space-y-3 text-sm leading-relaxed text-zinc-200">
       {blocks.map((b, idx) => {
         if (b.kind === "heading") {
+          // level≤2：四节等主标题；≥3：软主题/次级，刻意更小更淡
           const Tag = b.level <= 2 ? "h3" : "h4";
+          const soft = b.level >= 3;
           return (
             <Tag
               key={idx}
-              className={
-                b.level <= 2
-                  ? "text-base font-semibold text-zinc-100"
-                  : "text-sm font-medium text-zinc-100"
-              }
+              data-soft-theme={soft ? "true" : undefined}
+              className={soft ? `pl-0.5 ${SOFT_THEME_CLASS}` : SECTION_HEADING_CLASS}
             >
               {renderInline(b.text)}
             </Tag>
@@ -160,9 +175,17 @@ export function MarkdownBubble({ text }: { text: string }) {
           );
         }
         if (b.kind === "para") {
+          const soft = isSoftThemeBoldPara(b.text);
           return (
-            <p key={idx} className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
-              {renderInline(b.text)}
+            <p
+              key={idx}
+              className={
+                soft
+                  ? "pl-0.5 whitespace-pre-wrap break-words [overflow-wrap:anywhere]"
+                  : "whitespace-pre-wrap break-words [overflow-wrap:anywhere]"
+              }
+            >
+              {renderInline(b.text, { softTheme: soft })}
             </p>
           );
         }

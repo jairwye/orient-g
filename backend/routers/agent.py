@@ -75,6 +75,35 @@ def _route_response_meta(route: AgentRoute, prefetch_result: dict[str, Any] | No
     }
 
 
+def _attach_public_card(
+    evt: dict[str, Any],
+    *,
+    hermes_session_key: str | None = None,
+) -> dict[str, Any]:
+    """done 事件附带 1.2.4.a 汇报结果卡（MCP publish / tool_calls.card）。"""
+    if evt.get("type") != "done":
+        return evt
+    from backend.services.work_report_card_bridge import resolve_public_card_for_sse
+
+    sk = (
+        hermes_session_key
+        or evt.get("hermes_session_id")
+        or evt.get("orientg_hermes_session_key")
+        or ""
+    )
+    existing = evt.get("public_card") if isinstance(evt.get("public_card"), dict) else None
+    if not existing and isinstance(evt.get("card"), dict):
+        existing = evt.get("card")
+    card = resolve_public_card_for_sse(
+        hermes_session_key=str(sk) if sk else None,
+        tool_calls=evt.get("tool_calls") if isinstance(evt.get("tool_calls"), list) else None,
+        existing=existing,
+    )
+    if card:
+        return {**evt, "public_card": card}
+    return evt
+
+
 def _get_token_from_request(request: Request) -> str | None:
     auth = request.headers.get("Authorization") or ""
     if auth.startswith("Bearer "):
@@ -119,6 +148,10 @@ class AgentChatBody(BaseModel):
     enabled_skills: list[str] | None = None
     model: str | None = None
     agent_mode: Literal["auto", "fast", "standard", "deep"] | None = "standard"
+    # 汇报助理作用域：report / work_report → 仅 work_report skill、空/专用 KB、跳过无关 prefetch
+    assistant: Literal["report", "work_report"] | None = None
+    # 与 assistant 等价别名（mode=work_report）；勿与 agent_mode 混淆
+    mode: Literal["work_report"] | None = None
 
 
 class AgentCancelBody(BaseModel):
@@ -130,6 +163,106 @@ def _normalized_agent_mode(body: AgentChatBody) -> str:
     if mode not in ("auto", "fast", "standard", "deep"):
         return "standard"
     return mode
+
+
+def _last_user_text_from_agent_body(body: AgentChatBody) -> str:
+    for m in reversed(body.messages or []):
+        content = (m.content or "").strip()
+        if m.role == "user" and content:
+            return content
+    return ""
+
+
+def _apply_work_report_assistant_scope(
+    body: AgentChatBody,
+    *,
+    username: str | None = None,
+    tenant_id: str | None = None,
+) -> tuple[AgentChatBody, bool]:
+    """
+    汇报助理：强制 skill 白名单 + 汇报 folder RAG scope + 禁止客户端扩大到全库。
+    写回合默认 skip_kb_prefetch；仅显式历史意图才开 folder prefetch。
+    返回 (可能已改写的 body, skip_kb_prefetch)。
+    """
+    from backend.services.work_report_agent_scope import apply_work_report_scope_fields, is_work_report_assistant
+
+    if not is_work_report_assistant(assistant=body.assistant, mode=body.mode):
+        return body, False
+    scoped = apply_work_report_scope_fields(
+        assistant=body.assistant,
+        mode=body.mode,
+        enabled_skills=body.enabled_skills,
+        kb_scope=body.kb_scope,
+        attached_doc_ids=body.attached_doc_ids,
+        agent_mode=body.agent_mode,
+        allow_kb_write=body.allow_kb_write,
+        tenant_id=tenant_id,
+        username=username,
+        user_text=_last_user_text_from_agent_body(body),
+    )
+    kb_raw = scoped.get("kb_scope") or {}
+    if isinstance(kb_raw, KbScope):
+        kb_model = kb_raw
+    else:
+        kb_model = KbScope(
+            selected_collection_ids=list(kb_raw.get("selected_collection_ids") or []),
+            selected_table_ids=list(kb_raw.get("selected_table_ids") or []),
+            selected_folder_ids=list(kb_raw.get("selected_folder_ids") or []),
+        )
+    patched = body.model_copy(
+        update={
+            "enabled_skills": scoped["enabled_skills"],
+            "kb_scope": kb_model,
+            "attached_doc_ids": scoped["attached_doc_ids"],
+            "agent_mode": scoped["agent_mode"],
+            "allow_kb_write": scoped["allow_kb_write"],
+        }
+    )
+    return patched, bool(scoped.get("skip_kb_prefetch"))
+
+
+def _work_report_dated_history_plan(
+    *,
+    body: AgentChatBody,
+    tenant_id: str,
+    username: str,
+    user_text: str,
+):
+    """汇报助理 dated 历史：index/period 权威计划；非汇报或无日期则 None。"""
+    from backend.services.work_report_agent_scope import is_work_report_assistant
+    from backend.services.work_report_history_lookup import plan_dated_history_retrieval
+    from backend.services.work_report_orchestrator import list_reports
+
+    if not is_work_report_assistant(assistant=body.assistant, mode=body.mode):
+        return None
+    if not (user_text or "").strip():
+        return None
+    try:
+        rows = list_reports(tenant_id, username, limit=80)
+    except Exception:
+        rows = []
+    return plan_dated_history_retrieval(user_text=user_text, index_rows=rows)
+
+
+def _inject_work_report_period_authority(
+    messages: list[dict[str, str]],
+    prefetch_result: dict[str, Any] | None,
+    dated_plan,
+    *,
+    index_rows: list[dict[str, Any]] | None = None,
+) -> tuple[list[dict[str, str]], dict[str, Any] | None]:
+    """注入 period 权威 system，并过滤 dated prefetch 证据。"""
+    if dated_plan is None:
+        return messages, prefetch_result
+    from backend.services.work_report_history_lookup import apply_dated_history_to_prefetch
+
+    return apply_dated_history_to_prefetch(
+        user_text="",
+        index_rows=index_rows,
+        prefetch_result=prefetch_result,
+        messages=messages,
+        plan=dated_plan,
+    )[:2]
 
 
 def _effective_allow_kb_write(body: AgentChatBody) -> bool:
@@ -242,6 +375,12 @@ def agent_chat(request: Request, body: AgentChatBody):
     if not uname:
         raise HTTPException(status_code=401, detail="invalid token")
 
+    fixtures = load_fixtures()
+    tenant_id = fixtures.get("tenant_id") or "tenant1"
+    body, skip_kb_prefetch = _apply_work_report_assistant_scope(
+        body, username=uname, tenant_id=tenant_id
+    )
+
     messages = [{"role": m.role, "content": (m.content or "").strip()} for m in (body.messages or [])]
     if not any(m["role"] == "user" and m["content"] for m in messages):
         raise HTTPException(status_code=400, detail="empty user message")
@@ -253,9 +392,24 @@ def agent_chat(request: Request, body: AgentChatBody):
         "selected_folder_ids": [str(x).strip() for x in (scope.selected_folder_ids or []) if str(x).strip()],
     }
 
-    fixtures = load_fixtures()
-    tenant_id = fixtures.get("tenant_id") or "tenant1"
     attached = [str(x).strip() for x in (body.attached_doc_ids or []) if str(x).strip()]
+    dated_plan = _work_report_dated_history_plan(
+        body=body,
+        tenant_id=tenant_id,
+        username=uname,
+        user_text=last_user_query(messages),
+    )
+    if dated_plan is not None:
+        if dated_plan.skip_folder_prefetch:
+            skip_kb_prefetch = True
+        elif dated_plan.matching_doc_ids:
+            # RAG 仅补充命中 doc_ids（关掉 folder，防同夹其它日污染）
+            attached = list(dated_plan.matching_doc_ids)
+            kb_scope_payload = {
+                "selected_collection_ids": [],
+                "selected_table_ids": [],
+                "selected_folder_ids": [],
+            }
 
     if settings.hermes_dev_mock and not settings.hermes_configured:
         result = _dev_mock_agent_chat(
@@ -275,7 +429,11 @@ def agent_chat(request: Request, body: AgentChatBody):
             "dev_mock": True,
         }
 
-    has_kb_scope = should_prefetch_kb(kb_scope_payload, attached_doc_ids=attached)
+    has_kb_scope = (
+        False
+        if skip_kb_prefetch
+        else should_prefetch_kb(kb_scope_payload, attached_doc_ids=attached)
+    )
     prefetch_tool_calls: list[dict[str, Any]] = []
     prefetch_result: dict[str, Any] | None = None
     hermes_messages = messages
@@ -325,6 +483,10 @@ def agent_chat(request: Request, body: AgentChatBody):
                 status_code=403,
                 detail=prefetch_result.get("reason") or prefetch_result.get("deny_reason") or "denied",
             )
+
+    hermes_messages, prefetch_result = _inject_work_report_period_authority(
+        hermes_messages, prefetch_result, dated_plan
+    )
 
     agent_route, kb_ask_budget = _resolve_route_for_body(
         body=body,
@@ -675,7 +837,24 @@ def _yield_local_llm_stream_fallback(
         skill_addon=skill_addon or None,
     )
     yield f"data: {json.dumps({'type': 'delta', 'content': reply}, ensure_ascii=False)}\n\n"
-    yield f"data: {json.dumps({'type': 'done', 'ok': True, 'reply': reply, 'tenant_id': tenant_id, 'kb_prefetch': bool(prefetch_tool_calls), 'hermes_fallback': True, 'hermes_used': False, 'synthesis': 'local_llm', 'llm_model': use_model, 'tool_calls': prefetch_tool_calls, 'citations': (prefetch_result or {}).get('citations') or [], 'agent_route': agent_route.value, 'agent_tier': route_to_agent_tier(agent_route)}, ensure_ascii=False)}\n\n"
+    local_done = _attach_public_card(
+        {
+            "type": "done",
+            "ok": True,
+            "reply": reply,
+            "tenant_id": tenant_id,
+            "kb_prefetch": bool(prefetch_tool_calls),
+            "hermes_fallback": True,
+            "hermes_used": False,
+            "synthesis": "local_llm",
+            "llm_model": use_model,
+            "tool_calls": prefetch_tool_calls,
+            "citations": (prefetch_result or {}).get("citations") or [],
+            "agent_route": agent_route.value,
+            "agent_tier": route_to_agent_tier(agent_route),
+        },
+    )
+    yield f"data: {json.dumps(local_done, ensure_ascii=False)}\n\n"
     yield "data: [DONE]\n\n"
 
 
@@ -872,24 +1051,28 @@ def _agent_chat_stream_events(
                     keep_hermes_final=keep_hermes_final,
                     user_query=uq,
                 )
-                done_payload = {
-                    "type": "done",
-                    "ok": True,
-                    "reply": reply,
-                    "tenant_id": tenant_id,
-                    "kb_prefetch": True,
-                    "hermes_fallback": synthesis_mode == "local_fallback",
-                    "hermes_salvaged": synthesis_mode == "hermes_salvaged",
-                    "synthesis": synthesis_mode if synthesis_mode in (
-                        "hermes_salvaged",
-                        "orientg_misattribution_gate",
-                        "orientg_structured_gate",
-                    ) else synth.get("synthesis"),
-                    "citations": synth.get("citations") or [],
-                    "tool_calls": prefetch_tool_calls,
-                    **_route_response_meta(agent_route, prefetch_result),
-                    **reply_meta,
-                }
+                done_payload = _attach_public_card(
+                    {
+                        "type": "done",
+                        "ok": True,
+                        "reply": reply,
+                        "tenant_id": tenant_id,
+                        "kb_prefetch": True,
+                        "hermes_fallback": synthesis_mode == "local_fallback",
+                        "hermes_salvaged": synthesis_mode == "hermes_salvaged",
+                        "synthesis": synthesis_mode if synthesis_mode in (
+                            "hermes_salvaged",
+                            "orientg_misattribution_gate",
+                            "orientg_structured_gate",
+                        ) else synth.get("synthesis"),
+                        "citations": synth.get("citations") or [],
+                        "tool_calls": prefetch_tool_calls,
+                        "hermes_session_id": body.hermes_session_id,
+                        **_route_response_meta(agent_route, prefetch_result),
+                        **reply_meta,
+                    },
+                    hermes_session_key=body.hermes_session_id,
+                )
                 yield f"data: {json.dumps(done_payload, ensure_ascii=False)}\n\n"
                 yield "data: [DONE]\n\n"
                 return
@@ -1216,6 +1399,7 @@ def _agent_chat_stream_events(
                     pf_cites = list((prefetch_result or {}).get("citations") or [])
                     if pf_cites:
                         evt = {**evt, "citations": pf_cites}
+                evt = _attach_public_card(evt, hermes_session_key=body.hermes_session_id)
             yield f"data: {json.dumps(evt, ensure_ascii=False)}\n\n"
         yield "data: [DONE]\n\n"
     finally:
@@ -1249,6 +1433,12 @@ def agent_chat_stream(request: Request, body: AgentChatBody):
     if not uname:
         raise HTTPException(status_code=401, detail="invalid token")
 
+    fixtures = load_fixtures()
+    tenant_id = fixtures.get("tenant_id") or "tenant1"
+    body, skip_kb_prefetch = _apply_work_report_assistant_scope(
+        body, username=uname, tenant_id=tenant_id
+    )
+
     messages = [{"role": m.role, "content": (m.content or "").strip()} for m in (body.messages or [])]
     if not any(m["role"] == "user" and m["content"] for m in messages):
         raise HTTPException(status_code=400, detail="empty user message")
@@ -1259,9 +1449,23 @@ def agent_chat_stream(request: Request, body: AgentChatBody):
         "selected_table_ids": [str(x).strip() for x in (scope.selected_table_ids or []) if str(x).strip()],
         "selected_folder_ids": [str(x).strip() for x in (scope.selected_folder_ids or []) if str(x).strip()],
     }
-    fixtures = load_fixtures()
-    tenant_id = fixtures.get("tenant_id") or "tenant1"
     attached = [str(x).strip() for x in (body.attached_doc_ids or []) if str(x).strip()]
+    dated_plan = _work_report_dated_history_plan(
+        body=body,
+        tenant_id=tenant_id,
+        username=uname,
+        user_text=last_user_query(messages),
+    )
+    if dated_plan is not None:
+        if dated_plan.skip_folder_prefetch:
+            skip_kb_prefetch = True
+        elif dated_plan.matching_doc_ids:
+            attached = list(dated_plan.matching_doc_ids)
+            kb_scope_payload = {
+                "selected_collection_ids": [],
+                "selected_table_ids": [],
+                "selected_folder_ids": [],
+            }
 
     if settings.hermes_dev_mock and not settings.hermes_configured:
         result = _dev_mock_agent_chat(
@@ -1275,7 +1479,18 @@ def agent_chat_stream(request: Request, body: AgentChatBody):
         def mock_gen():
             reply = result.get("reply") or ""
             yield f"data: {json.dumps({'type': 'delta', 'content': reply}, ensure_ascii=False)}\n\n"
-            yield f"data: {json.dumps({'type': 'done', 'ok': True, 'reply': reply, 'hermes_session_id': result.get('hermes_session_id'), 'dev_mock': True, 'tool_calls': result.get('tool_calls') or []}, ensure_ascii=False)}\n\n"
+            mock_done = _attach_public_card(
+                {
+                    "type": "done",
+                    "ok": True,
+                    "reply": reply,
+                    "hermes_session_id": result.get("hermes_session_id"),
+                    "dev_mock": True,
+                    "tool_calls": result.get("tool_calls") or [],
+                },
+                hermes_session_key=result.get("hermes_session_id") or body.hermes_session_id,
+            )
+            yield f"data: {json.dumps(mock_done, ensure_ascii=False)}\n\n"
             yield "data: [DONE]\n\n"
 
         return StreamingResponse(mock_gen(), media_type="text/event-stream")
@@ -1284,7 +1499,11 @@ def agent_chat_stream(request: Request, body: AgentChatBody):
     prefetch_result: dict[str, Any] | None = None
     hermes_messages = messages
     user_query = last_user_query(messages)
-    has_kb_scope = should_prefetch_kb(kb_scope_payload, attached_doc_ids=attached)
+    has_kb_scope = (
+        False
+        if skip_kb_prefetch
+        else should_prefetch_kb(kb_scope_payload, attached_doc_ids=attached)
+    )
     _assert_agent_stream_client(request, has_kb_scope=has_kb_scope)
 
     if settings.hermes_agent_kb_prefetch and has_kb_scope:
@@ -1298,6 +1517,10 @@ def agent_chat_stream(request: Request, body: AgentChatBody):
         )
         if prefetch_result and prefetch_result.get("denied"):
             raise HTTPException(status_code=403, detail=prefetch_result.get("reason") or "denied")
+
+    hermes_messages, prefetch_result = _inject_work_report_period_authority(
+        hermes_messages, prefetch_result, dated_plan
+    )
 
     agent_route, kb_ask_budget = _resolve_route_for_body(
         body=body,

@@ -1,4 +1,8 @@
 // ai-interaction 页面的类型定义（从 page.tsx 提取以减少单文件体积、加速编译）
+import type { WorkReportPublicCard } from "./workReportPublicCard";
+
+export type { WorkReportPublicCard } from "./workReportPublicCard";
+
 export type Citation = Record<string, unknown>;
 
 /** Agent 页 KB 分流：快速 / 标准 / 深度 */
@@ -80,6 +84,8 @@ export type ChatMessage = {
   deny_reason?: string;
   chart_spec?: Record<string, unknown> | null;
   table_spec?: { columns: string[]; rows: string[][] } | null;
+  /** 汇报编排器结果卡（定稿/提交后） */
+  public_card?: WorkReportPublicCard | null;
 };
 
 export type ComposerAttachment = {
@@ -97,8 +103,8 @@ export type ComposerAttachment = {
 export type ChatSession = {
   id: string;
   title: string;
-  /** chat=普通对话；agent=Agent（/api/agent/chat） */
-  session_mode?: "chat" | "agent";
+  /** chat=普通对话；agent=Agent；report=汇报助理（消息权威在 report_assistant.sessions） */
+  session_mode?: "chat" | "agent" | "report";
   /** Agent 多轮时 Hermes 会话 id（仅 session_mode=agent） */
   hermes_session_id?: string | null;
   /** 列表展示顺序（创建时间），切换/激活会话时不应改动 */

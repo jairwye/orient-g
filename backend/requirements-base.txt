@@ -20,3 +20,5 @@ jieba>=0.42.1
 pdfplumber>=0.11.0
 mcp>=1.2.0,<2
 websocket-client>=1.7.0
+# 1.2.4.c 飞书 Bot 长连接 Gateway（backend/scripts/feishu_ws_gateway.py）；镜像 App 不需要
+lark-oapi>=1.4.0

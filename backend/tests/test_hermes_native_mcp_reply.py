@@ -22,7 +22,7 @@ from backend.tests.test_acl_folder_shared_docs import FOLDER_JINGPIN_CAIBAO_25
 PERSONNEL_QUERY = "对比分析YYCQ和可比公司A25年的人员结构"
 
 
-def _jwt(sub: str = "finance_test") -> str:
+def _jwt(sub: str = "fin_pro01_member01") -> str:
     return jwt.encode(
         {"sub": sub, "iat": int(time.time()), "exp": int(time.time()) + 3600},
         settings.auth_secret,
@@ -220,7 +220,7 @@ def test_orientg_kb_ask_native_mode_returns_agent_payload(mock_ask, monkeypatch)
         sk = _register_session(
             tok,
             "s_mcp_native",
-            username="finance_test",
+            username="fin_pro01_member01",
             orientg_chat_session_id="s_mcp_native",
             kb_scope={"selected_folder_ids": [FOLDER_JINGPIN_CAIBAO_25]},
             orientg_route="hermes_full",

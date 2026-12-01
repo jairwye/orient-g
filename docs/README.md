@@ -32,6 +32,8 @@
 | [断网排查与ollama拉取.md](断网排查与ollama拉取.md) | 网络与 Ollama |
 | [全局DoT稳定DNS（NetworkManager+systemd-resolved）.md](全局DoT稳定DNS（NetworkManager+systemd-resolved）.md) | DNS |
 | [fpa-agent-audit-and-metrics-design.md](fpa-agent-audit-and-metrics-design.md) | FPA 审计设计（偏方案，可迁 `specs/features/`） |
+| [test-accounts.md](test-accounts.md) | 测试账户命名规则与维护清单（禁止随意建号） |
+| [deploy/vikunja/README.md](../deploy/vikunja/README.md) | 1.2.4.d Vikunja：compose 启动、项目模板、Orient-G→账号角色、提醒去重 |
 
 ---
 

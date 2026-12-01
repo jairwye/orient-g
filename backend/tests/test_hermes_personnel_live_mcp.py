@@ -1,4 +1,4 @@
-"""Live：finance_test 深度档人员结构 + Hermes MCP 不得权限受限。"""
+"""Live：fin_pro01_member01 深度档人员结构 + Hermes MCP 不得权限受限。"""
 
 from __future__ import annotations
 
@@ -28,13 +28,13 @@ client = TestClient(app)
 
 def _token() -> str:
     ensure_department_test_user(
-        "finance_test",
+        "fin_pro01_member01",
         password="FinanceTest!2026",
         department=DEPARTMENT_FINANCE,
     )
     r = client.post(
         "/api/auth/login",
-        json={"username": "finance_test", "password": "FinanceTest!2026"},
+        json={"username": "fin_pro01_member01", "password": "FinanceTest!2026"},
     )
     assert r.status_code == 200
     return r.json()["token"]

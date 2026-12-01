@@ -191,7 +191,31 @@ export default function AdminPage() {
   const [kbDefaultReadItems, setKbDefaultReadItems] = useState<Array<{ kb_kind: string; policy: Record<string, boolean> }>>([]);
   const [kbSpecialFolders, setKbSpecialFolders] = useState<KbSpecialFolderRow[]>([]);
 
+  /** 1.2.4.c 飞书汇报身份映射 */
+  const [feishuMaps, setFeishuMaps] = useState<
+    Array<{ username: string; feishu_open_id: string; feishu_user_id?: string | null; note?: string | null }>
+  >([]);
+  const [feishuMapUser, setFeishuMapUser] = useState("");
+  const [feishuMapOpenId, setFeishuMapOpenId] = useState("");
+  const [feishuMapBusy, setFeishuMapBusy] = useState(false);
+  const [feishuMapMsg, setFeishuMapMsg] = useState<string | null>(null);
+  const [feishuBotNote, setFeishuBotNote] = useState<string | null>(null);
+
   const usernameOptions = users.map((u) => u.username).filter(Boolean);
+
+  const loadFeishuMaps = async () => {
+    try {
+      const r = await fetch("/api/admin/feishu/identity", {
+        credentials: "include",
+        headers: getAuthHeaders(),
+      });
+      if (!r.ok) return;
+      const data = await r.json();
+      setFeishuMaps(Array.isArray(data.items) ? data.items : []);
+    } catch {
+      // ignore
+    }
+  };
 
   useEffect(() => {
     fetch("/api/settings", { credentials: "include", headers: getAuthHeaders() })
@@ -233,6 +257,17 @@ export default function AdminPage() {
     };
     loadUserDims();
   }, []);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    void loadFeishuMaps();
+    fetch("/api/admin/feishu/bot-status", { credentials: "include", headers: getAuthHeaders() })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.note) setFeishuBotNote(String(d.note));
+      })
+      .catch(() => {});
+  }, [isAdmin]);
 
   useEffect(() => {
     // 仅在管理员时加载 kb-acl / kb-meta 相关数据
@@ -1567,7 +1602,7 @@ export default function AdminPage() {
                             else next.delete(cid);
                             setKbPermWriteAllow(Array.from(next));
                           }}
-                          className="h-4 w-4 rounded border border-zinc-600 bg-zinc-800"
+                      className="h-4 w-4 rounded border border-zinc-600 bg-zinc-800"
                         />
                         可写
                       </label>
@@ -1576,6 +1611,123 @@ export default function AdminPage() {
                 );
               })}
             </div>
+          </div>
+        </div>
+
+        {/* 1.2.4.c 飞书汇报身份映射 */}
+        <div className="mt-6 rounded-md border border-zinc-800 bg-zinc-950/20 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h3 className="text-sm text-zinc-200">飞书汇报身份映射</h3>
+            <button
+              type="button"
+              disabled={feishuMapBusy}
+              onClick={() => void loadFeishuMaps()}
+              className="rounded border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs text-zinc-200 hover:bg-zinc-700 disabled:opacity-50"
+            >
+              刷新
+            </button>
+          </div>
+          <p className="mt-1 text-xs text-zinc-500">
+            Orient-G username ↔ 飞书 open_id；未映射用户无法在飞书写报（第二入口）。
+          </p>
+          {feishuBotNote ? <p className="mt-1 text-[11px] text-zinc-600">{feishuBotNote}</p> : null}
+          <div className="mt-3 flex flex-wrap items-end gap-2">
+            <label className="text-xs text-zinc-400">
+              用户
+              <select
+                value={feishuMapUser}
+                disabled={feishuMapBusy}
+                onChange={(e) => setFeishuMapUser(e.target.value)}
+                className="mt-1 block rounded border border-zinc-600 bg-zinc-800 px-2 py-1 text-xs text-zinc-200"
+              >
+                <option value="">请选择</option>
+                {usernameOptions.map((u) => (
+                  <option key={`fs-map-${u}`} value={u}>
+                    {u}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="text-xs text-zinc-400">
+              open_id
+              <input
+                value={feishuMapOpenId}
+                disabled={feishuMapBusy}
+                onChange={(e) => setFeishuMapOpenId(e.target.value)}
+                placeholder="ou_…"
+                className="mt-1 block w-56 rounded border border-zinc-600 bg-zinc-800 px-2 py-1 text-xs text-zinc-200"
+              />
+            </label>
+            <button
+              type="button"
+              disabled={feishuMapBusy || !feishuMapUser.trim() || !feishuMapOpenId.trim()}
+              onClick={async () => {
+                setFeishuMapBusy(true);
+                setFeishuMapMsg(null);
+                try {
+                  const r = await fetch("/api/admin/feishu/identity", {
+                    method: "PUT",
+                    credentials: "include",
+                    headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      username: feishuMapUser.trim(),
+                      feishu_open_id: feishuMapOpenId.trim(),
+                    }),
+                  });
+                  const data = await r.json().catch(() => ({}));
+                  if (!r.ok) throw new Error(String(data.detail || "保存失败"));
+                  setFeishuMapOpenId("");
+                  await loadFeishuMaps();
+                  setFeishuMapMsg("已保存");
+                } catch (e) {
+                  setFeishuMapMsg(e instanceof Error ? e.message : "保存失败");
+                } finally {
+                  setFeishuMapBusy(false);
+                }
+              }}
+              className="rounded border border-blue-800/60 bg-blue-950/40 px-3 py-1.5 text-xs text-blue-200 hover:bg-blue-900/40 disabled:opacity-50"
+            >
+              {feishuMapBusy ? "保存中…" : "保存映射"}
+            </button>
+          </div>
+          {feishuMapMsg ? <p className="mt-2 text-xs text-zinc-400">{feishuMapMsg}</p> : null}
+          <div className="mt-3 space-y-2">
+            {feishuMaps.length === 0 ? (
+              <p className="text-sm text-zinc-500">尚未配置映射；未映射用户无法在飞书写报</p>
+            ) : (
+              feishuMaps.map((row) => (
+                <div
+                  key={`fs-row-${row.username}`}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded border border-zinc-800 bg-zinc-950/10 px-3 py-2 text-xs"
+                >
+                  <div className="text-zinc-300">
+                    <span className="text-zinc-100">{row.username}</span>
+                    <span className="mx-2 text-zinc-600">↔</span>
+                    <span className="font-mono text-zinc-400">{row.feishu_open_id}</span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={feishuMapBusy}
+                    onClick={async () => {
+                      setFeishuMapBusy(true);
+                      try {
+                        await fetch(`/api/admin/feishu/identity/${encodeURIComponent(row.username)}`, {
+                          method: "DELETE",
+                          credentials: "include",
+                          headers: getAuthHeaders(),
+                        });
+                        await loadFeishuMaps();
+                      } finally {
+                        setFeishuMapBusy(false);
+                      }
+                    }}
+                    className="rounded border border-zinc-700 px-2 py-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
+                  >
+                    删除
+                  </button>
+                </div>
+              ))
+            )}
           </div>
         </div>
       </div>

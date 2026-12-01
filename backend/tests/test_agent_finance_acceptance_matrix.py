@@ -1,7 +1,7 @@
 """
 财务智能体验收矩阵（TDD）：利润表 / 资产负债表 / 现金流 / 附注 × 快/标/深。
 
-页面实测清单：docs/finance-agent-acceptance-matrix.md（finance_test + 竞品财报25 + MCP）。
+页面实测清单：docs/finance-agent-acceptance-matrix.md（fin_pro01_member01 + 竞品财报25 + MCP）。
 """
 from __future__ import annotations
 
@@ -100,7 +100,7 @@ def test_matrix_blocks_derived_breakdown():
 )
 @pytest.mark.parametrize("category,subject,query", MATRIX_ROWS[:3])
 def test_live_finance_mcp_pack_smoke(category: str, subject: str, query: str):
-    """finance_test + 竞品财报25：retrieve pack + orientg_kb_ask（非完整 Hermes 流）。"""
+    """fin_pro01_member01 + 竞品财报25：retrieve pack + orientg_kb_ask（非完整 Hermes 流）。"""
     from fastapi.testclient import TestClient
 
     from backend.main import app
@@ -114,13 +114,13 @@ def test_live_finance_mcp_pack_smoke(category: str, subject: str, query: str):
 
     client = TestClient(app)
     ensure_department_test_user(
-        "finance_test",
+        "fin_pro01_member01",
         password="FinanceTest!2026",
         department=DEPARTMENT_FINANCE,
     )
     r = client.post(
         "/api/auth/login",
-        json={"username": "finance_test", "password": "FinanceTest!2026"},
+        json={"username": "fin_pro01_member01", "password": "FinanceTest!2026"},
     )
     assert r.status_code == 200
     token = r.json()["token"]

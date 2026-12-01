@@ -1,4 +1,4 @@
-# API 契约（Orient-G）
+﻿# API 契约（Orient-G）
 
 | 字段 | 值 |
 |------|-----|
@@ -523,7 +523,7 @@ type VerticalReportSnapshot = {
     {
       "folder_id": "f_6f3638e4513f492c9610ddb5dda77c20",
       "name": "竞品财报25",
-      "owner_username": "wangjia",
+      "owner_username": "example_lead",
       "doc_count": 339,
       "special_collections": [
         { "collection_id": "c_management_public_1", "label": "管理层资料库", "space_type": "ManagementPublic" }
@@ -615,6 +615,7 @@ type VerticalReportSnapshot = {
 
 - **流式对话**：`POST /api/agent/chat/stream`（SSE）
   - **用途**：AI 内网 Agent 模式；可带 `kb_scope`、`X-Agent-Run-Id`、`mode`（auto/fast/standard/deep）。
+  - **汇报助理**：`assistant=report`（或 `mode=work_report`）时后端强制 skill 白名单 + 汇报 folder RAG scope，默认 `skip_kb_prefetch`；落库权威仍是 §11，不依赖 MCP persist。
   - **行为**：按 tier 走 fast path / Hermes lite / Hermes full；可选 native MCP 成稿（`HERMES_NATIVE_MCP_REPLY`）。
 
 ### 10.1 Hermes MCP 会话桥（内网，前缀 `/api/internal/hermes`）
@@ -629,3 +630,23 @@ type VerticalReportSnapshot = {
 - **消费 ask 预算**：`POST /api/internal/hermes/session/kb-ask-budget/consume`
   - 请求：`{ "hermes_session_key": "..." }`
   - 响应：`{ "ok": true|false, "denied": bool, "reason": str? }`
+
+---
+
+## 11. 工作汇报（前缀 `/api/work-reports`，1.2.4.a）
+
+> 详细验收与可见性见 `specs/features/1.2.4.a-页面汇报闭环.md`。鉴权：登录 JWT；读写默认 owner；负责人/管理层可读部门相关条目（以实现为准）。
+
+- **Bootstrap**：`GET /api/work-reports/assistant/bootstrap` → ensure 汇报目录 + `kb_scope.selected_folder_ids`
+- **草稿**：`POST /api/work-reports/draft`（`report_kind` / `period` / `title` / `body_md` / 可选 `report_id`）
+- **定稿 / 提交 / 飞书重试**：`POST /api/work-reports/finalize` · `submit` · `feishu-retry`（body：`{ "report_id" }`）
+- **列表 / 详情 / 删除**：`GET /api/work-reports/list`、`GET /api/work-reports/{report_id}`、`DELETE /api/work-reports/{report_id}`
+- **跨期提示**：`GET /api/work-reports/hints/cross-period`
+- **合成 / 过滤**（负责人路径）：`POST …/synthesize/personal-weekly|personal-monthly|dept-weekly`、`POST …/filter-basic-finance-ops`、`POST …/rebuild-dept-weekly-open-cross`
+- **响应卡片**：写接口可附 `card`（前端结果卡；**正文权威以 HTTP 落库字段为准**）
+
+### 11.1 飞书管理（前缀 `/api/admin`，admin）
+
+- **身份映射**：`GET/PUT/DELETE /api/admin/feishu/identity…`
+- **Bot 状态 / 到期轻推**：探测与 `due-push`（默认 dry-run）
+- **长连接事件入口**：`POST /api/admin/feishu/bot/event`（内网 Gateway；`FEISHU_BOT_EVENT_TOKEN` 或 admin JWT；**禁止**公网 Webhook）
