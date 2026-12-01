@@ -577,7 +577,7 @@ export function polishWorkReportBody(body_md: string, maxBulletChars = MAX_BULLE
     const lines: string[] = [];
     let prev = "";
     for (const ln of sec.split("\n")) {
-      const cur = ln.trim().replace(fillerRe, "");
+      let cur = ln.trim().replace(fillerRe, "");
       if (
         !cur ||
         isSynthSourceNoiseLine(cur) ||
@@ -824,7 +824,7 @@ export function applyGapReply(
     const prev = extractSection(body_md, "本期进展");
     const combined = isEmptySection(prev) ? text : `${prev}\n${text}`;
     const { progress, cross } = splitProgressAndCarryover(combined);
-    const out = replaceSection(body_md, "本期进展", progress || combined);
+    let out = replaceSection(body_md, "本期进展", progress || combined);
     if (cross) {
       const prevCross = extractSection(out, "跨期/待办");
       const mergedCross =
@@ -910,7 +910,7 @@ export function splitProgressAndCarryover(text: string): {
   const markerRe = new RegExp(
     `(?:^|[\\n；;。]|[，,]\\s*|[-—–/｜|]\\s*)(${CARRYOVER_MARKER.source})`,
   );
-  const m = raw.match(markerRe);
+  let m = raw.match(markerRe);
   let cut: number | undefined = m?.index;
   if (cut !== undefined && m) {
     const afterPunct = raw.slice(cut).match(/^[\n；;。，,\-—–/｜|]\s*/);
@@ -1024,7 +1024,7 @@ export function scrubCarryoverFromProgressBody(body_md: string): string {
   }
 
   if (!moved.length) return body;
-  const out = replaceSection(
+  let out = replaceSection(
     body,
     "本期进展",
     keep.length ? keep.join("\n") : "（待补录）",

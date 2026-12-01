@@ -8,6 +8,6 @@ export function assistantMessageRowClass(isAgentView: boolean): string {
 }
 
 /** 头像右侧气泡区：铺满行内剩余宽度（Agent 与汇报/对话同壳，避免短文气泡收缩）。 */
-export function assistantMessageBubbleWrapClass(_isAgentView: boolean): string {
+export function assistantMessageBubbleWrapClass(isAgentView: boolean): string {
   return "min-w-0 flex-1";
 }

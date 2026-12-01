@@ -365,7 +365,7 @@ export async function streamReportAssistantHermes(
       body: JSON.stringify(payload),
       signal: opts?.handlers?.signal,
     });
-  } catch {
+  } catch (e) {
     const msg = e instanceof Error ? e.message : "网络错误";
     return { ok: false, reply: "", error: msg, fallback: true };
   }
@@ -435,7 +435,7 @@ export async function streamReportAssistantHermes(
         }
       }
     }
-  } catch {
+  } catch (e) {
     // 流被中断时：若已有正文（含 done 已到），仍交回调用方，避免误丢 Hermes 文案
     if (full.trim()) {
       return {
@@ -568,7 +568,7 @@ export async function requestHermesCrossPeriodNag(
       ...resolved,
       hermes_session_id: result.hermes_session_id,
     };
-  } catch {
+  } catch (e) {
     if (superseded()) {
       return { text: "", source: "fallback", aborted: true };
     }
