@@ -844,7 +844,7 @@ def load_orientg_users() -> list[dict[str, Any]]:
     """加载 Orient-G 用户，并补齐多部门行（避免 list_users 后写覆盖丢财务身份）。"""
     from sqlalchemy import text
 
-    from backend.db import get_db
+    from backend.database import get_db
     from backend.services.user_acl_store import list_users
 
     users = list_users()
