@@ -282,9 +282,9 @@ Docker 卷内路径为 **`/opt/data/config.yaml`**（非 `/root/.hermes`）。�
 ```yaml
 model:
   provider: custom
-  default: qwen3.6-35b-apex          # 与 LLM_MODEL、/v1/models 的 id 一致
-  model: qwen3.6-35b-apex
-  base_url: http://host.docker.internal:28800/v1
+  default: qwen3.8-flash-next-q2_0          # 与 LLM_MODEL、/v1/models 的 id 一致
+  model: qwen3.8-flash-next-q2_0
+  base_url: http://host.docker.internal:38800/v1
   api_key: "${OPENAI_API_KEY}"       # 与 Orient-G .env 的 LLM_API_KEY 相同；见 /opt/data/.env
 
 mcp_servers:
@@ -297,7 +297,7 @@ mcp_servers:
     connect_timeout: 60
 ```
 
-`.env.hermes` 仍写入 **`/opt/data/.env`**（含 `API_SERVER_*`）。**`OPENAI_API_KEY` 必须与项目 `.env` 的 `LLM_API_KEY` 一致**（同一 `:28800` 网关）。若 `.env` 里残留 `OPENROUTER_API_KEY` 等，可能干扰路由，生产建议删除。
+`.env.hermes` 仍写入 **`/opt/data/.env`**（含 `API_SERVER_*`）。**`OPENAI_API_KEY` 必须与项目 `.env` 的 `LLM_API_KEY` 一致**（同一 `:38800` 网关）。若 `.env` 里残留 `OPENROUTER_API_KEY` 等，可能干扰路由，生产建议删除。
 
 写回卷后 `docker compose … restart hermes-agent`，容器内验证：
 
@@ -489,7 +489,7 @@ Orient-G Agent 经 `backend/services/hermes_client.py` 调用 Hermes Gateway `PO
 | 502 HTTP 401 | `HERMES_INTERNAL_TOKEN` ≠ `API_SERVER_KEY` |
 | MCP 无 orientg 工具 | 检查 `mcp_servers`、Python 路径、`cwd`、容器名（生产） |
 | Gateway 500 `No LLM provider configured` | `/opt/data/config.yaml` 缺 `model.provider: custom` 与 `base_url`；见 §3.4.1 |
-| Gateway 502 / upstream 401 `Invalid API Key` | Hermes 的 `api_key` 与 `:28800` 网关要求不一致；对齐 `LLM_API_KEY` → `/opt/data/.env` 的 `OPENAI_API_KEY` |
+| Gateway 502 / upstream 401 `Invalid API Key` | Hermes 的 `api_key` 与 `:38800` 网关要求不一致；对齐 `LLM_API_KEY` → `/opt/data/.env` 的 `OPENAI_API_KEY` |
 | KB deny | 用 `fin_pro01_member01` 或确认对 `c_finance_public_1` 有读权限 |
 | mock 通过但 Hermes 失败 | mock 不是产品链路；按 §2 / §3 同一架构验收 |
 | 开发/生产两套方案？ | 只有 §0 一条链路；§6 是单元测试加速器 |

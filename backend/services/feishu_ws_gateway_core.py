@@ -147,7 +147,7 @@ def forward_bot_event_http(
     chat_id: str | None = None,
     chat_type: str | None = None,
     speaker_open_id: str | None = None,
-    timeout_s: float = 30.0,
+    timeout_s: float = 90.0,
 ) -> dict[str, Any]:
     """同步转发到 Orient-G admin bot/event（调用方应在后台线程，以便 WS ACK 尽快返回）。"""
     root = (base_url or "").rstrip("/")
