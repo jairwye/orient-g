@@ -1,10 +1,19 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CheckCircle2, ExternalLink, Pencil, Save, Trash2, X } from "lucide-react";
+import {
+  CheckCircle2,
+  ExternalLink,
+  Pencil,
+  Save,
+  Send,
+  Trash2,
+  X,
+} from "lucide-react";
 import { CHART_POSITIVE_CLASS } from "../lib/business_chart_colors";
 import { MarkdownBubble } from "./MarkdownBubble";
 import {
+  shouldShowWorkReportSubmit,
   workReportKindLabel,
   workReportPreviewBodyEditable,
   workReportPreviewCanFinalize,
@@ -44,7 +53,7 @@ function statusToneClass(status?: string | null): string {
   return "border border-zinc-700/60 bg-zinc-900/40 text-zinc-400";
 }
 
-/** 「我的汇报」预览：Markdown 正文 + 草稿可直接编辑保存 / 定稿 / 删除 / 在助理中继续改 / 知识库。 */
+/** 「我的汇报」预览：Markdown 正文 + 草稿可直接编辑保存 / 定稿 / 提交管理层 / 删除 / 在助理中继续改 / 知识库。 */
 export default function WorkReportPreviewModal({
   row,
   folders,
@@ -55,6 +64,7 @@ export default function WorkReportPreviewModal({
   onContinueInAssistant,
   onSaveBody,
   onFinalize,
+  onSubmit,
 }: {
   row: WorkReportRow;
   folders?: FoldersHint;
@@ -67,6 +77,8 @@ export default function WorkReportPreviewModal({
   onSaveBody?: (row: WorkReportRow, body_md: string) => void | Promise<WorkReportRow | void>;
   /** 与会话「定稿」同 HTTP finalize；返回更新后的行（通常 status=finalized）。 */
   onFinalize?: (row: WorkReportRow) => void | Promise<WorkReportRow | void>;
+  /** 部门周/月报已定稿后显式提交管理层（同会话 chip / submit API）；须返回服务端行。 */
+  onSubmit?: (row: WorkReportRow) => Promise<WorkReportRow>;
 }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -74,8 +86,10 @@ export default function WorkReportPreviewModal({
   const [draftBody, setDraftBody] = useState(row.body_md || "");
   const [saving, setSaving] = useState(false);
   const [finalizing, setFinalizing] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [finalizeError, setFinalizeError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [localRow, setLocalRow] = useState(row);
 
   useEffect(() => {
@@ -84,6 +98,7 @@ export default function WorkReportPreviewModal({
     setEditing(false);
     setSaveError(null);
     setFinalizeError(null);
+    setSubmitError(null);
   }, [row]);
 
   const title = (localRow.title || "").trim() || localRow.report_id;
@@ -100,6 +115,14 @@ export default function WorkReportPreviewModal({
     workReportPreviewCanFinalize(localRow.status) &&
     Boolean(localRow.report_id) &&
     localRow.report_id !== "session-draft";
+  const canSubmit =
+    Boolean(onSubmit) &&
+    !editing &&
+    shouldShowWorkReportSubmit({
+      reportId: localRow.report_id,
+      reportKind: localRow.report_kind,
+      status: localRow.status,
+    });
   const finalizeHint = workReportPreviewFinalizeDisabledHint(localRow.status);
 
   useEffect(() => {
@@ -185,6 +208,23 @@ export default function WorkReportPreviewModal({
       setFinalizeError(e instanceof Error ? e.message : "定稿失败");
     } finally {
       setFinalizing(false);
+    }
+  };
+
+  const handleSubmit = async () => {
+    if (!onSubmit || !canSubmit) return;
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      const updated = await onSubmit(localRow);
+      if (!updated) {
+        throw new Error("提交未返回服务端结果，请重试");
+      }
+      setLocalRow(updated);
+    } catch (e) {
+      setSubmitError(e instanceof Error ? e.message : "提交失败");
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -306,6 +346,15 @@ export default function WorkReportPreviewModal({
                 {finalizeError}
               </p>
             ) : null}
+            {submitError ? (
+              <p
+                className="mb-2 whitespace-pre-wrap text-xs text-red-300"
+                role="alert"
+                data-testid="work-report-preview-submit-error"
+              >
+                {submitError}
+              </p>
+            ) : null}
             {finalizeHint ? (
               <p
                 className="mb-2 text-[11px] text-zinc-500"
@@ -319,7 +368,7 @@ export default function WorkReportPreviewModal({
                 {onDelete && !editing ? (
                   <button
                     type="button"
-                    disabled={busy || finalizing}
+                    disabled={busy || finalizing || submitting}
                     onClick={() => setConfirmDelete(true)}
                     className={btnDangerGhost}
                     data-testid="work-report-delete"
@@ -367,12 +416,13 @@ export default function WorkReportPreviewModal({
                     {canEdit ? (
                       <button
                         type="button"
-                        disabled={busy || finalizing}
+                        disabled={busy || finalizing || submitting}
                         onClick={() => {
                           setDraftBody(localRow.body_md || "");
                           setEditing(true);
                           setSaveError(null);
                           setFinalizeError(null);
+                          setSubmitError(null);
                         }}
                         className={btnSecondary}
                         data-testid="work-report-preview-edit"
@@ -384,7 +434,7 @@ export default function WorkReportPreviewModal({
                     {onContinueInAssistant ? (
                       <button
                         type="button"
-                        disabled={busy || finalizing}
+                        disabled={busy || finalizing || submitting}
                         onClick={() => onContinueInAssistant(localRow)}
                         className={btnSecondary}
                         data-testid="work-report-continue-edit"
@@ -396,7 +446,7 @@ export default function WorkReportPreviewModal({
                     {canFinalize ? (
                       <button
                         type="button"
-                        disabled={busy || finalizing}
+                        disabled={busy || finalizing || submitting}
                         onClick={() => void handleFinalize()}
                         className={btnPrimary}
                         title="确认正文无误后定稿落库（含 polish / 质量门）"
@@ -404,6 +454,19 @@ export default function WorkReportPreviewModal({
                       >
                         <CheckCircle2 className="h-3 w-3" aria-hidden />
                         {finalizing ? "定稿中…" : "定稿"}
+                      </button>
+                    ) : null}
+                    {canSubmit ? (
+                      <button
+                        type="button"
+                        disabled={busy || finalizing || submitting}
+                        onClick={() => void handleSubmit()}
+                        className={btnPrimary}
+                        title="定稿后显式提交管理层（打开 allow_management；不重跑格式适配）"
+                        data-testid="work-report-preview-submit"
+                      >
+                        <Send className="h-3 w-3" aria-hidden />
+                        {submitting ? "提交中…" : "提交管理层"}
                       </button>
                     ) : null}
                   </>

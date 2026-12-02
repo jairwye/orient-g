@@ -94,7 +94,10 @@ docker compose -f docker-compose.vikunja.yml --env-file .env down
 **Source of truth = Orient-G**（用户身份、部门、lead/member 意图）。  
 **禁止**「碰巧同名即视为同一人」；必须**显式开通**并在清单留痕。
 
-### 开通步骤（d 一期 · 人工）
+### 开通步骤
+
+- **自动化（推荐 · D4）**：见下方 **D4**（`scripts/provision_vikunja_users.py`）。开发/生产共用同一 Vikunja 时，权威源用**生产** Orient-G；开发库勿全量灌入。  
+- **人工（仍可用）**：
 
 1. 在 Orient-G 确认用户存在且部门/角色正确（参考 [`docs/test-accounts.md`](../../docs/test-accounts.md) 命名；**勿改** `admin` / 内网登记的受保护业务管理户密码策略以外的约定）。  
 2. Vikunja 管理员 → Users → **Create user**（邮箱可用公司邮箱；**用户名建议与 Orient-G `username` 一致**，但这是便利而非身份证明——仍以开通记录为准）。  
@@ -103,7 +106,7 @@ docker compose -f docker-compose.vikunja.yml --env-file .env down
 5. 登记开通表：`orient_g_username` · `vikunja_user_id/username` · 角色 · 操作人 · 日期。  
 6. 通知用户：入口为 Orient-G **`/utils` → 团队待办**（新标签），勿与「数据解析 / Excel 看板」混淆。
 
-OIDC / SSO：**D4+ 可选**，非 d 一期 blocker。
+OIDC / SSO：仍为后延可选项，非 d 一期 blocker。
 
 ### 角色对照
 
@@ -121,6 +124,107 @@ OIDC / SSO：**D4+ 可选**，非 d 一期 blocker。
 - 未开通就假设「同名账号能登录」  
 - 打开 `VIKUNJA_ENABLE_REGISTRATION=true` 让全员自助注册充当开通  
 - 把 excel-kanban 或汇报助理说成「内置看板」
+
+---
+
+## D4 · 开通自动化（脚本 · 幂等）
+
+脚本：`scripts/provision_vikunja_users.py`  
+实现：`backend/services/vikunja_provision.py`
+
+### 拓扑（本环境锁定）
+
+**开发 Orient-G 与生产 Orient-G 复用同一 Vikunja Docker**（单一账号空间）。
+
+| 原则 | 说明 |
+|------|------|
+| 权威开通源 | 默认 **生产** Orient-G 库（`ORIENTG_PROVISION_SOURCE_LABEL=prod`） |
+| 禁止 | 对开发库 + 生产库各跑一遍「全量灌入」同一 Vikunja（测号污染、同名冲突） |
+| 开发侧写入 | 必须 `--dry-run` **或** `--usernames` 白名单 **或** 显式 `--allow-nonprod-write-to-shared-vikunja` |
+| 生产用户集 | 适用；请用**生产** DB + 本共享 Vikunja 的 env 跑脚本，**不要**用开发库全量同步 |
+
+`VIKUNJA_SHARED_WITH_ORIENTG_ENVS=true`（默认）启用上述闸。若将来拆成独立 Vikunja，可设 `false`。
+
+### 过滤规则（谁会被开通）
+
+同时满足「活跃」且命中任一：
+
+1. 部门 = **财务部**（`user_department_roles.department_id`）  
+2. 角色含 **管理层**  
+3. 系统 **admin**（需要 Vikunja 运维访问；**纳入**开通。实例级 `is_admin` 仅在 Admin API/Pro 可用时尝试；否则共享项目 Admin + 文档人工提升）
+
+默认排除 ephemeral 测号（`wr_*` 等，见 `ephemeral_test_accounts`）。`--include-ephemeral` 可关闭过滤。
+
+### 角色 → 共享项目权限
+
+| Orient-G | Vikunja「财务部 · 共享看板」`permission` |
+|----------|------------------------------------------|
+| 财务 member | Read&Write = **1** |
+| 财务 lead（`is_department_lead`） | Admin = **2** |
+| 管理层（非财务优先 Viewer） | Viewer = **0** |
+| 系统 admin | Admin = **2**（并尝试实例 admin） |
+
+项目标题可用 `VIKUNJA_SHARED_PROJECT_TITLE` 覆盖，默认「财务部 · 共享看板」；不存在则由管理员身份创建。  
+个人板：「个人 · {username}」——对新用户用默认口令代登录创建；**已存在且已改密**的用户会标 `personal=skipped`（可手工建）。
+
+### 默认口令
+
+- `VIKUNJA_PROVISION_DEFAULT_PASSWORD` 默认 **`123456`**（对齐 Orient-G 管理重置默认）  
+- **无** Orient-G↔Vikunja 密码同步；**已存在用户不改密**  
+- 请通知用户首次登录后修改（Vikunja 若强制改密则跟其产品行为；脚本不代改）  
+- 建用户：优先 `POST /api/v1/admin/users`；免费版无 Admin Panel 时回退  
+  `docker exec $VIKUNJA_DOCKER_CONTAINER /app/vikunja/vikunja user create …`  
+- 项目成员始终走 HTTP API（管理员 JWT / API Token）
+
+### 环境变量
+
+写入仓库根 `.env`（推荐）或 shell（**勿提交密钥**）。`deploy/vikunja/.env.example` 有同名占位。
+
+**重要**：`scripts/provision_vikunja_users.py` 启动时会用 `python-dotenv` **显式加载**仓库根 `.env`，并合并可选的 `deploy/vikunja/.env`（不覆盖已在进程环境中的键）。仅靠 pydantic Settings **不会**把 `VIKUNJA_*` 灌进 `os.environ`；compose 的 `deploy/vikunja/.env` 也不会自动被脚本读到，除非路径如上或你自行 `export`。
+
+| 变量 | 含义 |
+|------|------|
+| `VIKUNJA_API_URL` 或 `VIKUNJA_PUBLIC_URL` | API 根 URL（无尾斜杠） |
+| `VIKUNJA_ADMIN_USERNAME` / `VIKUNJA_ADMIN_PASSWORD` | 管理员登录换 JWT（推荐） |
+| `VIKUNJA_API_TOKEN` | 可选；无 Admin Panel 时可能无法建用户，仍可用于项目 API |
+| `VIKUNJA_PROVISION_DEFAULT_PASSWORD` | 新用户口令，默认 `123456` |
+| `VIKUNJA_SHARED_PROJECT_TITLE` | 默认 `财务部 · 共享看板` |
+| `VIKUNJA_CREATE_PERSONAL_PROJECTS` | 默认 `true` |
+| `VIKUNJA_DOCKER_CONTAINER` | CLI 回退容器名，默认 `vikunja` |
+| `VIKUNJA_PROVISION_EMAIL_DOMAIN` | 占位邮箱域，默认 `orient-g.local` |
+| `VIKUNJA_SHARED_WITH_ORIENTG_ENVS` | 默认 `true`（共享实例安全闸） |
+| `VIKUNJA_PROVISION_AUTHORITATIVE_SOURCE` | 默认 `prod` |
+| `ORIENTG_PROVISION_SOURCE_LABEL` | 当前连接的 Orient-G 库标签：`prod` / `dev` |
+| `VIKUNJA_PROVISION_SYNC_PERMISSIONS` | 默认 `false`（只升不降）；`true` 或 `--sync-permissions` 可强制对齐（含降级） |
+| `DATABASE_URL` | Orient-G 库；权威全量时须为生产，脚本会打印脱敏 host/db |
+
+注册保持关闭：`VIKUNJA_ENABLE_REGISTRATION=false`。
+
+权限默认**只升不降**：若人工已把管理层升为更高项目权限，重跑不会打回 Viewer；需要强制对齐时加 `--sync-permissions`。
+
+### 怎么跑
+
+**生产 Orient-G（权威全量，幂等可重跑）：**
+
+```bash
+# 确保 DATABASE_URL 指向生产 Orient-G；Vikunja 指向共享实例
+# 仓库根 .env 写好 VIKUNJA_* / DATABASE_URL 后：
+set ORIENTG_PROVISION_SOURCE_LABEL=prod
+python scripts/provision_vikunja_users.py --confirm-prod-db
+```
+
+**开发 Orient-G（共用同一 Vikunja）：**
+
+```bash
+set ORIENTG_PROVISION_SOURCE_LABEL=dev
+python scripts/provision_vikunja_users.py --dry-run
+python scripts/provision_vikunja_users.py --usernames fin_pro01_lead01,fin_pro01_member01
+# 危险全量（一般不要）：
+# python scripts/provision_vikunja_users.py --allow-nonprod-write-to-shared-vikunja
+```
+
+失败按用户打印；结尾有汇总。退出码：`0` 成功，`2` 缺 API URL，`3` 安全闸，`4` 部分用户失败。
+仅设 `ORIENTG_PROVISION_SOURCE_LABEL=prod` **不够**：本地/测试形态的 `DATABASE_URL` 仍会被拒绝；权威全量还须 `--confirm-prod-db`。
 
 ---
 
@@ -169,3 +273,5 @@ OIDC / SSO：**D4+ 可选**，非 d 一期 blocker。
 1. 两名已开通用户登录 Vikunja，在共享项目互相指派，看板可见状态变化。  
 2. lead 改派 / 关闭一条任务。  
 3. Orient-G `/utils`「团队待办」新标签打开 `VIKUNJA_PUBLIC_URL`（网络允许时）。
+
+**证据（2026-12-01）：** 真机互指 + lead 改派/关闭 + `/utils` 新标签冒烟已跑；**1.2.4.d** Done bar 达成（D5 文档收口 2026-12-02）。

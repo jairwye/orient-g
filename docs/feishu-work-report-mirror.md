@@ -113,20 +113,29 @@
 
 ### 分阶段配置（推荐）
 
-**生产目标态两项都要配齐**：`FEISHU_DOC_FOLDER_TOKEN`（含资源 ACL）与 `FEISHU_MANAGEMENT_OPEN_IDS`（含协作者 scope + 发版）——**不是**「可永久不做的可选项」。差别只在**时机**：文件夹随镜像落盘一起配；管理层 open_ids **故意后置**到 1.2.4 E2E/冒烟测通之后，避免早期联调就把管理层加成飞书协作者。运行时 open_ids 为空会跳过分享——那只是**联调期临时**状态，不是功能可永远关掉。
+**生产目标态两项都要配齐**：`FEISHU_DOC_FOLDER_TOKEN`（含资源 ACL）与 `FEISHU_MANAGEMENT_OPEN_IDS`（含协作者 scope + 发版）——**不是**「可永久不做的可选项」。差别只在**时机**：文件夹随镜像落盘一起配；管理层 open_ids **故意后置**到生产侧 1.2.4 E2E/冒烟测通之后，避免早期联调就把管理层加成飞书协作者。运行时 open_ids 为空会跳过分享。
+
+#### 开发 vs 生产（Phase 3 · 硬运维约定 · 2026-12-02）
+
+| 环境 | `FEISHU_MANAGEMENT_OPEN_IDS` | 说明 |
+|------|------------------------------|------|
+| **开发 / 联调 / 本机 `.env`** | **必须留空** | **禁止**配置真实管理层 open_id，避免误把开发定稿/submit 分享给管理层。空 = 运行时跳过分享（已有行为）；这是**刻意的安全默认**，不是疏忽。 |
+| **生产** | **测通后必配** | 仅在生产（或专用生产联调）环境填写；配齐 + 应用 A 协作者 scope + 再发版。 |
+
+> **不要**为了「在开发环境验证 Phase 3」而写入真实管理层 open_ids。若必须测分享 API，用**一次性测试 open_id**（非管理层正式账号）或在隔离租户测，测完清空。
 
 | 阶段 | 目标 | `.env` | 应用 A 须具备的能力（控制台） |
 |------|------|--------|------------------------------|
 | **Phase 1** | 定稿镜像创建/更新（1.2.4.b 最小验收） | 仅 `FEISHU_APP_ID` / `FEISHU_APP_SECRET`；**暂留空** `FEISHU_DOC_FOLDER_TOKEN`、`FEISHU_MANAGEMENT_OPEN_IDS` | **必需** `docx:document` → 发版生效。先验证创建/更新；文件夹与管理层分享按 Phase 2/3 补齐。 |
 | **Phase 2** | 创建进指定云盘文件夹（**需要**；镜像落盘生产配置） | 填入 `FEISHU_DOC_FOLDER_TOKEN` | **仍须** `docx:document`；且完成**资源级**写权限（见下「Phase 2」Option A / B）。Option A：**另须** `space:folder:create`（或宽权限 `drive:drive`）→ **再发版**，再用应用身份 create_folder。仅勾 scope、未完成资源级 ACL 仍会 `1770040`。 |
-| **Phase 3** | 部门周/月报 `submit` 扩飞书「可阅读」（**测通后必做**；非永久可选） | 填入 `FEISHU_MANAGEMENT_OPEN_IDS` | **必需** `docs:permission.member:create`（或宽权限 `drive:drive`）→ **再发版**。时机：**1.2.4 页面闭环 E2E/冒烟通过后再配**。 |
+| **Phase 3** | 部门周/月报 `submit` 扩飞书「可阅读」（**仅生产**；测通后必做；非永久可选） | **仅生产**填入 `FEISHU_MANAGEMENT_OPEN_IDS`；**开发环境保持空** | **必需** `docs:permission.member:create`（或宽权限 `drive:drive`）→ **再发版**。时机：**生产侧** 1.2.4 页面闭环 E2E/冒烟通过后再配。 |
 
 **草稿与管理层可见性（防误配）：**
 
 - **草稿永不同步飞书**（代码路径仅定稿 `finalized` 才调镜像；见 `feishu_sync.mirror_work_report_to_feishu`）。
 - `FEISHU_MANAGEMENT_OPEN_IDS` **只**在 **部门周报 / 部门月报**（`dept_weekly` / `dept_monthly`）**已定稿且已有 `feishu_document_id`** 后，走 **submit** 时调用 `share_doc_with_open_ids`（给镜像文档加「可阅读」）。个人日/周/月报**不会**走这条飞书分享路径。
-- 冒烟 / 1.2.4.a–b 联调：**保持 `FEISHU_MANAGEMENT_OPEN_IDS` 为空（临时）**——空则审计记 `feishu_management_open_ids_empty` 并跳过，**不会**把任何人加成飞书协作者；管理层因此也**看不到**草稿，也看不到「仅定稿未 submit」的飞书侧扩权。测通后须补 Phase 3，不能长期空着当「不做」。
-- Phase 1–2 安心测定稿镜像与文件夹落盘；**测通后必做** Phase 3：补 open_ids + 协作者权限 + 再发版。
+- **开发 / 冒烟 / 1.2.4.a–b 联调：`FEISHU_MANAGEMENT_OPEN_IDS` 必须为空**——空则审计记 `feishu_management_open_ids_empty` 并跳过，**不会**把任何人加成飞书协作者；管理层因此也**看不到**草稿，也看不到「仅定稿未 submit」的飞书侧扩权。
+- Phase 1–2 可在开发安心测定稿镜像与文件夹落盘；**Phase 3 只在生产配**（测通后补 open_ids + 协作者权限 + 再发版）。开发长期留空是正确状态，**不是**「忘了做 Phase 3」。
 
 ### 逐步：发布使权限生效
 
@@ -424,14 +433,15 @@ Content-Type: application/json; charset=utf-8
 
 ---
 
-### Phase 3 · 管理层 open_id（**测通后必做**）
+### Phase 3 · 管理层 open_id（**仅生产 · 测通后必做**）
 
-> **生产需要** `FEISHU_MANAGEMENT_OPEN_IDS`；后置原因是避免早期联调分享给管理层，**不是**功能可永久不做。时机：**1.2.4 页面闭环 E2E/冒烟测通后再配**。配了就必须在应用 A 开通协作者能力并**再发版**。联调期留空时运行时跳过分享，仅作临时态。
+> **只在生产配置** `FEISHU_MANAGEMENT_OPEN_IDS`。开发 / 本机联调 **禁止**填真实管理层 open_id（防误分享）。生产需要该项：后置原因是避免早期联调就把管理层加成协作者，**不是**功能可永久不做。时机：**生产侧** 1.2.4 页面闭环 E2E/冒烟测通后再配。配了就必须在应用 A 开通协作者能力并**再发版**。开发留空 → 运行时跳过分享 = **预期行为**。
 
-1. 收集管理层成员的 `open_id`（逗号分隔）写入 `FEISHU_MANAGEMENT_OPEN_IDS`。
+1. **仅在生产 `.env`**：收集管理层成员的 `open_id`（逗号分隔）写入 `FEISHU_MANAGEMENT_OPEN_IDS`。
 2. 应用 A 开通 `docs:permission.member:create`（或宽权限 `drive:drive`）→ **再发版**。
 3. 仅供 **部门周/月报 submit** 时对**已镜像的定稿文档**加「可阅读」；个人汇报不走此路径；草稿永不同步。
 4. **不要**为本 App 配置 **事件与回调** 或「将事件发送至开发者服务器」——镜像只作出站 API 客户端（即便 Option B 开了机器人能力，也不要在 A 上订长连接事件）。
+5. **开发环境**：本变量保持空；勿从生产 `.env` 拷贝 open_ids 到开发机。
 
 ### 环境变量（应用 A）
 
@@ -440,8 +450,9 @@ FEISHU_APP_ID=
 FEISHU_APP_SECRET=
 # Phase 2 需要：创建进指定云盘文件夹（须资源级写权限，见上文 Option A/B；不是只填 token）
 FEISHU_DOC_FOLDER_TOKEN=
-# Phase 3 需要（测通后必做）：部门周/月报 submit 时给管理层 open_id 加「可阅读」（逗号分隔）
-# 冒烟/1.2.4 联调可暂空（避免早期分享）；E2E 测通后须配齐；应用须开通 docs:permission.member:create（或 drive:drive）并发版
+# Phase 3（仅生产 · 测通后必做）：部门周/月报 submit 时给管理层 open_id 加「可阅读」（逗号分隔）
+# 开发/本机/联调：必须留空（跳过分享，防误加管理层协作者）
+# 生产：E2E 测通后配齐；应用须开通 docs:permission.member:create（或 drive:drive）并发版
 FEISHU_MANAGEMENT_OPEN_IDS=
 ```
 
@@ -610,7 +621,7 @@ FEISHU_REPORT_ASSISTANT_URL=https://orient-g.example/ai-interaction?view=report
 ## 环境变量总览（写入项目根 `.env`，勿提交）
 
 ```env
-# —— 文档镜像 App（b；生产需配齐 FOLDER + MANAGEMENT；时机见分阶段配置）——
+# —— 文档镜像 App（b；生产需配齐 FOLDER + MANAGEMENT；开发 MANAGEMENT 必须空）——
 FEISHU_APP_ID=
 FEISHU_APP_SECRET=
 FEISHU_DOC_FOLDER_TOKEN=
@@ -646,7 +657,7 @@ FEISHU_REPORT_ASSISTANT_URL=https://orient-g.example/ai-interaction?view=report
 - 再次定稿更新**同一** `feishu_document_id`（有 id 则 update，无 id 才 create；更新失败不自动新建散落文档）。
 - 删除汇报 / 测完 purge：best-effort **删除**对应飞书镜像；`scripts/purge_work_report_test_junk.py` 默认会扫 `FEISHU_DOC_FOLDER_TOKEN` 夹，清孤儿与 pytest fixture 短标题残留，**保留** index 仍挂接的非冒烟 `feishu_document_id`。
 - **运维约束：** pytest 默认 `conftest` 禁用真飞书（`feishu_app_id/secret=None`）；真机联调须显式 `@pytest.mark.feishu_live`，且 teardown / purge 必须删飞书镜像，禁止只清 KB/index 留夹内孤儿。
-- `FEISHU_MANAGEMENT_OPEN_IDS`：仅 **部门周/月报 submit**、且文档**已镜像**时扩飞书「可阅读」；空则跳过（联调期临时）；**个人汇报不走此路径**。生产测通后须配齐（见「分阶段配置」Phase 3）。
+- `FEISHU_MANAGEMENT_OPEN_IDS`：仅 **部门周/月报 submit**、且文档**已镜像**时扩飞书「可阅读」；**开发必须留空**（跳过分享=预期）；**仅生产**测通后配齐（见「分阶段配置」Phase 3）。**个人汇报不走此路径**。
 - 轻推与写报追问并存；**一期无**站内催办条。
 
 相关规格：[1.2.4.b 云文档镜像](../specs/features/1.2.4.b-飞书云文档镜像.md) · [1.2.4.c 长连接机器人](../specs/features/1.2.4.c-飞书长连接机器人.md) · 总览 §8.4。
