@@ -100,15 +100,15 @@ def _schedule_forward(
             )
             fr = out.get("feishu_reply") if isinstance(out.get("feishu_reply"), dict) else {}
             logger.info(
-                "forwarded bot/event open_id=%s… chat_type=%s code=%s ok=%s feishu_reply_ok=%s",
-                open_id[:8],
+                "forwarded bot/event open_id=%s chat_type=%s code=%s ok=%s feishu_reply_ok=%s",
+                open_id,
                 chat_type or "-",
                 out.get("code"),
                 out.get("ok"),
                 (fr or {}).get("ok"),
             )
         except Exception:
-            logger.exception("forward bot/event failed open_id=%s…", open_id[:8])
+            logger.exception("forward bot/event failed open_id=%s", open_id)
 
     threading.Thread(target=_run, name="feishu-bot-forward", daemon=True).start()
 
@@ -150,8 +150,8 @@ def run_ws(*, dry_run: bool, base_url: str) -> None:
             logger.info("skip event (non-text or missing open_id)")
             return
         logger.info(
-            "im.message receive open_id=%s… chat_type=%s text_len=%s message_id=%s",
-            mapped["open_id"][:8],
+            "im.message receive open_id=%s chat_type=%s text_len=%s message_id=%s",
+            mapped["open_id"],
             (mapped.get("chat_type") or "-")[:16],
             len(mapped.get("text") or ""),
             (mapped.get("message_id") or "")[:16] or "-",
