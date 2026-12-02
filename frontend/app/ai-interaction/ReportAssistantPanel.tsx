@@ -31,6 +31,7 @@ import WorkReportResultCard from "./WorkReportResultCard";
 import WorkReportPreviewModal from "./WorkReportPreviewModal";
 import WorkReportBeforeAfterModal from "./WorkReportBeforeAfterModal";
 import {
+  shouldShowWorkReportSubmit,
   workReportKindLabel,
   workReportRowForPreview,
   workReportStatusLabel,
@@ -298,10 +299,11 @@ export default function ReportAssistantPanel({
   });
   const showCrossNagLoadingTip = shouldShowCrossNagLoadingTip({ crossNagLoading });
 
-  const showSubmit =
-    Boolean(reportId) &&
-    (kind === "dept_weekly" || kind === "dept_monthly") &&
-    card?.status === "finalized";
+  const showSubmit = shouldShowWorkReportSubmit({
+    reportId,
+    reportKind: kind,
+    status: card?.status,
+  });
 
   const isDeptLead = Boolean(me?.is_department_lead || kbBootstrap?.is_department_lead);
 
@@ -1192,22 +1194,50 @@ export default function ReportAssistantPanel({
     pushMsg,
   ]);
 
+  const submitDeptReportToManagement = useCallback(
+    async (ridRaw: string, reportKind?: string | null): Promise<WorkReportRow> => {
+      const rid = String(ridRaw || "").trim();
+      if (!rid || rid === "session-draft") {
+        throw new Error("请先定稿部门周报，再显式提交管理层。");
+      }
+      const submitKind = String(reportKind || kind || "").trim();
+      if (submitKind !== "dept_weekly" && submitKind !== "dept_monthly") {
+        throw new Error("仅部门周/月报需要提交管理层。");
+      }
+      const { report, card: c } = await submitWorkReport(rid);
+      setPreviewRow((prev) =>
+        prev?.report_id === report.report_id ? report : prev,
+      );
+      if (reportId === report.report_id || !reportId || reportId === rid) {
+        setReportId(report.report_id);
+        setCard(c);
+        setKind((report.report_kind as WorkReportKind) || kind);
+        setDraftReady(false);
+        setCardStripDismissed(false);
+      } else {
+        setCard((prev) =>
+          prev?.report_id === report.report_id ? c : prev,
+        );
+      }
+      pushMsg(
+        "assistant",
+        "已提交管理层；同事默认仍不可见本人口径外的个人稿。",
+      );
+      await refreshHistory();
+      return report;
+    },
+    [kind, reportId, refreshHistory, pushMsg],
+  );
+
   const onSubmit = useCallback(async () => {
     if (!reportId) {
       pushMsg("assistant", "请先定稿部门周报，再显式提交管理层。");
       return;
     }
-    if (kind !== "dept_weekly" && kind !== "dept_monthly") {
-      pushMsg("assistant", "仅部门周/月报需要提交管理层。");
-      return;
-    }
     setBusy(true);
     setError(null);
     try {
-      const { card: c } = await submitWorkReport(reportId);
-      setCard(c);
-      pushMsg("assistant", "已提交管理层；同事默认仍不可见本人口径外的个人稿。");
-      await refreshHistory();
+      await submitDeptReportToManagement(reportId, kind);
     } catch (e) {
       const msg = e instanceof Error ? e.message : "提交失败";
       setError(msg);
@@ -1215,7 +1245,7 @@ export default function ReportAssistantPanel({
     } finally {
       setBusy(false);
     }
-  }, [reportId, kind, refreshHistory, pushMsg]);
+  }, [reportId, kind, submitDeptReportToManagement, pushMsg]);
 
   const onSynthesizePersonalWeekly = useCallback(async () => {
     const week = defaultPeriod("personal_weekly");
@@ -2197,6 +2227,12 @@ export default function ReportAssistantPanel({
             await refreshHistory();
             return report;
           }}
+          onSubmit={async (row) =>
+            submitDeptReportToManagement(
+              row.report_id || "",
+              row.report_kind || kind,
+            )
+          }
           onContinueInAssistant={(row) => {
             void (async () => {
               setPreviewRow(null);

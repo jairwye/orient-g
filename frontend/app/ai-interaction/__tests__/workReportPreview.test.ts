@@ -1,4 +1,5 @@
 import {
+  shouldShowWorkReportSubmit,
   workReportPreviewBodyEditable,
   workReportPreviewCanFinalize,
   workReportPreviewFinalizeDisabledHint,
@@ -21,6 +22,44 @@ describe("workReportPreviewCanFinalize", () => {
     expect(workReportPreviewCanFinalize("")).toBe(true);
     expect(workReportPreviewCanFinalize("finalized")).toBe(false);
     expect(workReportPreviewCanFinalize("submitted")).toBe(false);
+  });
+});
+
+describe("shouldShowWorkReportSubmit", () => {
+  const base = {
+    reportId: "r-dept-w",
+    reportKind: "dept_weekly",
+    status: "finalized",
+  };
+
+  it("shows for finalized dept_weekly / dept_monthly with reportId", () => {
+    expect(shouldShowWorkReportSubmit(base)).toBe(true);
+    expect(
+      shouldShowWorkReportSubmit({ ...base, reportKind: "dept_monthly" }),
+    ).toBe(true);
+  });
+
+  it("hides for personal kinds even when finalized", () => {
+    for (const reportKind of [
+      "personal_daily",
+      "personal_weekly",
+      "personal_monthly",
+    ]) {
+      expect(shouldShowWorkReportSubmit({ ...base, reportKind })).toBe(false);
+    }
+  });
+
+  it("hides for draft / submitted / missing id", () => {
+    expect(shouldShowWorkReportSubmit({ ...base, status: "draft" })).toBe(
+      false,
+    );
+    expect(shouldShowWorkReportSubmit({ ...base, status: "submitted" })).toBe(
+      false,
+    );
+    expect(shouldShowWorkReportSubmit({ ...base, reportId: null })).toBe(false);
+    expect(
+      shouldShowWorkReportSubmit({ ...base, reportId: "session-draft" }),
+    ).toBe(false);
   });
 });
 

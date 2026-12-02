@@ -64,6 +64,23 @@ export function workReportPreviewCanFinalize(status?: string | null): boolean {
   return s === "draft" || s === "";
 }
 
+/**
+ * 「提交管理层」可见性（会话 chip + 预览弹层共用）。
+ * 仅部门周/月报 + 已定稿 + 有效 reportId；个人稿与草稿/已提交均不露。
+ * 产品已支持 dept_monthly；主路径仍以 dept_weekly 为主。
+ */
+export function shouldShowWorkReportSubmit(opts: {
+  reportId?: string | null;
+  reportKind?: string | null;
+  status?: string | null;
+}): boolean {
+  const rid = String(opts.reportId || "").trim();
+  if (!rid || rid === "session-draft") return false;
+  const kind = String(opts.reportKind || "").trim();
+  if (kind !== "dept_weekly" && kind !== "dept_monthly") return false;
+  return String(opts.status || "").trim() === "finalized";
+}
+
 /** submitted 时给出不可定稿说明；draft/finalized 返回 null（finalized 直接隐藏按钮）。 */
 export function workReportPreviewFinalizeDisabledHint(
   status?: string | null,

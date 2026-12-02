@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### Added
+
+- **1.2.4.d D4 Vikunja 开通自动化**：`scripts/provision_vikunja_users.py` + `backend/services/vikunja_provision.py`（Orient-G→用户/共享项目角色；共享实例安全闸；Admin API→CLI 回退）。**无 DB 迁移**。
+- **1.2.4.f 规格（draft）**：汇报确认写 Vikunja（规格入库；本迭代不含写库代码）。
+- **汇报预览「提交管理层」**：部门周/月报 finalized 后可在预览弹层与会话 chip 共用同一 submit 路径。
+
 ### Fixed
 
 - **Agent 对话历史无限膨胀**：`hermes_message_window` 在 `_build_messages` 裁剪最近 N 轮 / 总字符（`HERMES_CHAT_HISTORY_MAX_*`），保留当前 user 与注入 system；字符预算从旧到新丢弃时保持**连续后缀**（不跳过大消息留下更旧碎片）。
