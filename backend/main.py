@@ -23,7 +23,7 @@ from backend.database import (
     init_kb_vector_tables,
     init_user_permission_tables,
 )
-from backend.routers import auth, health, exchange, policy_news, business, competitor, settings as settings_router, process_doc, queue_stats, data_parse, knowledge, equity, ai_interaction, agent, contracts, internal_hermes, work_reports, feishu_admin
+from backend.routers import auth, health, exchange, policy_news, business, business_analysis, competitor, settings as settings_router, process_doc, queue_stats, data_parse, knowledge, equity, ai_interaction, agent, contracts, internal_hermes, work_reports, feishu_admin
 from backend.services.exchange_rates import finalize_today_data, update_today_rate
 from backend.services.freshrss import fetch_all as freshrss_fetch_all
 from backend.services import kb_documents as kb_docs
@@ -129,6 +129,7 @@ app.include_router(health.router, prefix="/api", tags=["health"])
 app.include_router(exchange.router, prefix="/api/exchange", tags=["exchange"])
 app.include_router(policy_news.router, prefix="/api/policy-news", tags=["policy-news"])
 app.include_router(business.router, prefix="/api/business", tags=["business"])
+app.include_router(business_analysis.router, prefix="/api/business-analysis", tags=["business-analysis"])
 app.include_router(competitor.router, prefix="/api/competitor", tags=["competitor"])
 app.include_router(settings_router.router, prefix="/api/settings", tags=["settings"])
 app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
