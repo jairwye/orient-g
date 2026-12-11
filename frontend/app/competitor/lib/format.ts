@@ -272,6 +272,19 @@ export function formatDecimal2(n: number | null | undefined): string {
   return r.toLocaleString("zh-CN", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 }
 
+/** 四舍五入保留一位小数（经营分析页使用） */
+export function formatDecimal1(n: number | null | undefined): string {
+  if (n == null || !Number.isFinite(n)) return "—";
+  const r = Math.round(n * 10) / 10;
+  if (Number.isInteger(r) && r >= 1990 && r <= 2099) {
+    return String(r);
+  }
+  if (Number.isInteger(r)) {
+    return r.toLocaleString("zh-CN");
+  }
+  return r.toLocaleString("zh-CN", { minimumFractionDigits: 0, maximumFractionDigits: 1 });
+}
+
 export function formatPct(n: number | null | undefined): string {
   if (n == null || !Number.isFinite(n)) return "—";
   return formatPercentFromPoints(toPercentPoints(n));

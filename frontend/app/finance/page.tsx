@@ -197,7 +197,7 @@ export default function FinanceAdminPage() {
       const form = new FormData();
       form.append("file", file);
       if (month) form.append("month", month);
-      const res = await fetch("/api/business/upload", {
+      const res = await fetch("/api/business-analysis/upload", {
         method: "POST",
         headers: getAuthHeaders(),
         body: form,

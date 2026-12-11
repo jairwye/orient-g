@@ -200,3 +200,39 @@ body {
 .composer-textarea-scroll::-webkit-scrollbar-thumb:hover {
   background: rgba(113, 113, 122, 0.45);
 }
+
+/* 经营分析 3.3/3.4/3.6：细窄、无箭头、全圆角的列表滚动条 */
+.proj-list-scroll::-webkit-scrollbar {
+  width: 10px;
+  border-radius: 9999px;
+}
+.proj-list-scroll::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+.proj-list-scroll::-webkit-scrollbar-track {
+  background: rgba(161, 161, 170, 0.55);
+  border-radius: 9999px;
+}
+.proj-list-scroll::-webkit-scrollbar-thumb {
+  background: #3f3f46;
+  border-radius: 9999px;
+}
+/* 4.1 对比表：更细的滚动条（复用 .proj-list-scroll 的配色，仅缩窄宽度） */
+.proj-scroll-thin::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.proj-scroll-thin::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+/* Firefox 不支持 ::-webkit-scrollbar，仅在 Firefox 中回退到标准属性 */
+@supports (-moz-appearance: none) {
+  .proj-list-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: #3f3f46 rgba(161, 161, 170, 0.55);
+  }
+}
