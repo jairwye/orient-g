@@ -879,6 +879,9 @@ function signedPct(v: number): string {
   return `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)}%`;
 }
 
+/** 副数据基准字号：流体 tab token 为上限，随卡片宽度（cqw，父级 @container）按比例下调 */
+const METRIC_SUB_FONT = "text-[length:clamp(0.6875rem,min(var(--og-text-tab),5cqw),1.25rem)]";
+
 function MetricYoyArrow({ tone }: { tone: "pos" | "neg" }) {
   const Icon = tone === "pos" ? TrendingUp : TrendingDown;
   const color = tone === "pos" ? BUSINESS_TREND_COLORS.up : BUSINESS_TREND_COLORS.down;
@@ -933,61 +936,72 @@ function MetricBand({
             </span>
           </p>
         </div>
-        {/* 副指标：上年同期 | 增减 | 同比（字号/色对齐 LeftBandMetricCell） */}
+        {/* 副指标：上年同期 | 增减 | 同比（字号/色对齐 LeftBandMetricCell）。
+         * 数值走 FitText：先按卡宽 cqw 比例取基准字号，仍放不下再按内容宽度等比缩小，不截断 */}
         <div className="mt-[var(--og-space-2)] grid min-w-0 grid-cols-3 gap-x-[var(--og-space-2)]">
           <div className="min-w-0 text-left">
             <p className={`truncate ${OG_FLUID_TEXT.caption} font-medium tracking-wide text-zinc-500`}>
               上年同期
             </p>
-            <p
-              className={`mt-0.5 truncate tabular-nums ${OG_FLUID_TEXT.tab} font-semibold text-zinc-500`}
+            <FitText
+              watch={lastCum == null ? "—" : fmtAmount(lastCum)}
+              align="left"
+              vAlign="middle"
+              className={`mt-0.5 tabular-nums ${METRIC_SUB_FONT} font-semibold text-zinc-500`}
+              style={{ height: "1.3em" }}
             >
               {lastCum == null ? "—" : fmtAmount(lastCum)}
-            </p>
+            </FitText>
           </div>
           <div className="min-w-0 text-center">
             <p className={`truncate ${OG_FLUID_TEXT.caption} font-medium tracking-wide text-zinc-500`}>
               同比增减
             </p>
-            <p
-              className={`mt-0.5 flex min-w-0 items-center justify-center gap-0.5 truncate tabular-nums ${OG_FLUID_TEXT.tab} font-semibold`}
-              style={
-                deltaTone
-                  ? {
-                      color:
-                        deltaTone === "pos" ? BUSINESS_TREND_COLORS.up : BUSINESS_TREND_COLORS.down,
-                    }
-                  : { color: "#71717a" }
-              }
+            <FitText
+              watch={`${deltaTone ?? ""}${delta == null ? "—" : signedAmount(delta)}`}
+              align="center"
+              vAlign="middle"
+              className={`mt-0.5 tabular-nums ${METRIC_SUB_FONT} font-semibold ${deltaTone ? "" : "text-zinc-500"}`}
+              style={{
+                height: "1.3em",
+                ...(deltaTone
+                  ? { color: deltaTone === "pos" ? BUSINESS_TREND_COLORS.up : BUSINESS_TREND_COLORS.down }
+                  : null),
+              }}
             >
-              {deltaTone ? <MetricYoyArrow tone={deltaTone} /> : null}
-              <span className="min-w-0 truncate">{delta == null ? "—" : signedAmount(delta)}</span>
-            </p>
+              <span className="inline-flex items-center gap-0.5">
+                {deltaTone ? <MetricYoyArrow tone={deltaTone} /> : null}
+                {delta == null ? "—" : signedAmount(delta)}
+              </span>
+            </FitText>
           </div>
           <div className="min-w-0 text-right">
             <p className={`truncate ${OG_FLUID_TEXT.caption} font-medium tracking-wide text-zinc-500`}>
               同比增减率
             </p>
-            <p
-              className={`mt-0.5 flex min-w-0 items-center justify-end gap-0.5 truncate tabular-nums ${OG_FLUID_TEXT.tab} font-semibold`}
-              style={
-                yoyTone
-                  ? {
-                      color:
-                        yoyTone === "pos" ? BUSINESS_TREND_COLORS.up : BUSINESS_TREND_COLORS.down,
-                    }
-                  : { color: "#71717a" }
-              }
+            <FitText
+              watch={`${yoyTone ?? ""}${lastYoy == null ? "—" : signedPct(lastYoy)}`}
+              align="right"
+              vAlign="middle"
+              className={`mt-0.5 tabular-nums ${METRIC_SUB_FONT} font-semibold ${yoyTone ? "" : "text-zinc-500"}`}
+              style={{
+                height: "1.3em",
+                ...(yoyTone
+                  ? { color: yoyTone === "pos" ? BUSINESS_TREND_COLORS.up : BUSINESS_TREND_COLORS.down }
+                  : null),
+              }}
             >
-              {yoyTone ? <MetricYoyArrow tone={yoyTone} /> : null}
-              <span className="min-w-0 truncate">{lastYoy == null ? "—" : signedPct(lastYoy)}</span>
-            </p>
+              <span className="inline-flex items-center gap-0.5">
+                {yoyTone ? <MetricYoyArrow tone={yoyTone} /> : null}
+                {lastYoy == null ? "—" : signedPct(lastYoy)}
+              </span>
+            </FitText>
           </div>
         </div>
       </div>
 
       {/* 下：趋势容器恢复自然高度 3.1rem，无内边距；图表 100% 填满，Y 域取 dataMin..dataMax，曲线纵向充满 */}
-      <div className="relative h-[3.1rem] min-h-0 w-full shrink-0 overflow-hidden">
+      <div className="relative h-[3.1rem] min-h-[0.5rem] w-full shrink overflow-hidden">
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart data={chartData} margin={{ top: 2, right: 2, bottom: 1, left: 2 }}>
             <YAxis hide width={0} domain={["dataMin", "dataMax"]} />
@@ -1111,7 +1125,8 @@ function MetricAreaCards({ data, kpiRate }: { data: ProjectDetailPayload; kpiRat
 
 /**
  * 左列项目标签：竖写收起 ↔ 同列横写展开（唯一模式）。
- * 字号/字色对齐 BUSINESS_TAB（OG_FLUID_TEXT.body）；底轨改到左侧：
+ * 展开横签字号 = 顶栏页签 OG_FLUID_TEXT.tab；收起竖签仍 OG_FLUID_TEXT.body。
+ * 展开条纵向铺满内容区（签项 flex-1 均分，放不下由 OgScrollArea 内滚）。底轨改到左侧：
  * 竖灰轨 border-l 贯通内容区顶，选中 2px 蓝条 left 叠在轨上（同顶栏 ::after 贴 border-b）。
  * 禁止在滚动内容区加 pl/py 把按钮（及蓝条）从轨缘推开；文案内边距写在按钮上。
  * 展开锚定基 = 当前 selected 竖签（hover 仅触发展开，不对齐 hover 项）；无选中时退回 hover。
@@ -1194,8 +1209,26 @@ function ProjectTagColumn({
     if (!el) return false;
 
     clearAlignCompensate();
+    // 展开态：签项 flex 拉伸铺满条高，竖签锚点无意义；内容放得下就不对齐（避免 padding/margin 补偿破坏顶/底对齐）
+    if (expandedRef.current && scroller.scrollHeight <= scroller.clientHeight + 1) {
+      if (clearAfter) {
+        anchorTopRef.current = null;
+        anchorNameRef.current = null;
+        pendingAlignRef.current = false;
+      }
+      return true;
+    }
     const delta = el.getBoundingClientRect().top - targetTop;
     if (Math.abs(delta) >= 0.5) scroller.scrollTop += delta;
+    // 展开且需内滚：仅靠 scrollTop 对齐，不再垫高/上拉（保持条顶/底与内容区齐平）
+    if (expandedRef.current) {
+      if (clearAfter) {
+        anchorTopRef.current = null;
+        anchorNameRef.current = null;
+        pendingAlignRef.current = false;
+      }
+      return true;
+    }
 
     const residual = el.getBoundingClientRect().top - targetTop;
     if (Math.abs(residual) >= 0.5) {
@@ -1300,8 +1333,10 @@ function ProjectTagColumn({
     setExpanded(false);
   };
 
-  /** body 量级：比顶栏 tab 小一档，竖/横轨更紧凑；字重在 active/idle 分支区分 */
+  /** 收起竖签：body 量级（紧凑）；字重在 active/idle 分支区分 */
   const tagTypeClass = `${OG_FLUID_TEXT.body} leading-none`;
+  /** 展开横签：与顶栏页签（BUSINESS_TAB.itemBase）同源 OG_FLUID_TEXT.tab */
+  const tagTypeClassExpanded = `${OG_FLUID_TEXT.tab} leading-none`;
 
   return (
     <div
@@ -1315,7 +1350,9 @@ function ProjectTagColumn({
           "absolute inset-y-0 left-0 z-30 flex h-full min-h-0 flex-col overflow-hidden " +
           "border-l border-[color:var(--biz-tab-rail)] " +
           "transition-[width,background-color] duration-200 ease-out " +
-          (expanded ? "og-card-elev w-[11rem] bg-[color:var(--og-tagpop-bg)] backdrop-blur-sm" : "w-[2.5rem] bg-transparent")
+          (expanded
+            ? "og-card-elev w-[calc(var(--og-text-tab)*9+1.25rem)] bg-[color:var(--og-tagpop-bg)] backdrop-blur-sm"
+            : "w-[2.5rem] bg-transparent")
         }
         onTransitionEnd={(e) => {
           if (e.propertyName !== "width") return;
@@ -1353,9 +1390,10 @@ function ProjectTagColumn({
                 aria-current={active ? "true" : undefined}
                 className={
                   (expanded
-                    ? "relative flex w-full min-w-0 items-center py-1 pl-2 text-left "
+                    ? // flex-1 均分条高；min-h 为字号倍数下限，放不下时由 OgScrollArea 内滚
+                      "relative flex min-h-[calc(var(--og-text-tab)*2.4)] w-full min-w-0 flex-1 items-center py-1 pl-2 text-left "
                     : "relative flex w-full flex-col items-center px-0.5 py-1 ") +
-                  `${tagTypeClass} transition-colors focus:outline-none ` +
+                  `${expanded ? tagTypeClassExpanded : tagTypeClass} transition-colors focus:outline-none ` +
                   `focus-visible:ring-1 focus-visible:ring-[color:var(--biz-tab-accent)]/40 ` +
                   // 选中：字重/字色 + 左轨蓝条；无加亮底
                   (active
@@ -1374,7 +1412,7 @@ function ProjectTagColumn({
                 <span
                   className={
                     expanded
-                      ? `min-w-0 truncate ${tagTypeClass}`
+                      ? `min-w-0 truncate ${tagTypeClassExpanded}`
                       : `${tagTypeClass} tracking-widest`
                   }
                   style={
@@ -1400,9 +1438,17 @@ export function ProjectDetailModule({
   onSelectProject: (name: string | null) => void;
 }) {
   const { data: accData } = useProjectAccounting();
-  const projects = useMemo(() => accData?.projects ?? [], [accData?.projects]);
+  // 标签列只列「有归属」项目（「项目列表」sheet 归属列非空：端游老IP/手游老IP/手游新项目/自研项目）；
+  // 无归属项目仍可从首页点击进入详情（selectedProject 不在列表内时标签列无高亮，详情照常加载）。
+  // 数据源整体缺归属列时退回全量，避免标签列为空、默认选中失效。
+  const projects = useMemo(() => {
+    const all = accData?.projects ?? [];
+    const withGuishu = all.filter((p) => (p.guishu ?? "").trim() !== "");
+    return withGuishu.length ? withGuishu : all;
+  }, [accData?.projects]);
   const { data, loading } = useProjectDetail(selectedProject);
-  const kpiRate = projects.find((p) => p.name === data?.project)?.kpiRate ?? null;
+  // KPI 达成率查全量清单：无归属项目（不在标签列）进详情时也要有值
+  const kpiRate = accData?.projects.find((p) => p.name === data?.project)?.kpiRate ?? null;
   // 列表就绪且尚无选中时默认选中首项；已有选中（含用户改选/散点跳转）不覆盖
   useEffect(() => {
     if (selectedProject) return;

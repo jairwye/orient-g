@@ -155,6 +155,21 @@ export function presentSubjectSankeyColumns(nodes: { key: string }[]): SubjectSa
   return SUBJECT_SANKEY_COLUMN_KEYS.filter((k) => present.has(k));
 }
 
+/**
+ * 「税费 / 财务费用 / 渠道费 / 净利润」四节点的左→右显示顺序（产品约定）。
+ * 它们在 SUBJECT_SANKEY_COLUMN_KEYS 里占据的 4 个列位（x 坐标）保持不变，只重新分配给这四个 key，
+ * 因此其它节点的 x 与间距完全不受影响；上下关系由 Recharts 布局决定，不在此处改动。
+ */
+export const SUBJECT_SANKEY_TAIL_ORDER = ["tax", "financeExpense", "channelFee", "netProfit"] as const;
+
+/** 就地重排上述四节点占用的列位 x（仅对「当前存在」的节点生效）。 */
+export function applySubjectSankeyTailOrder(map: Map<string, number>): Map<string, number> {
+  const present = SUBJECT_SANKEY_TAIL_ORDER.filter((k) => map.has(k));
+  const slots = present.map((k) => map.get(k)!).sort((a, b) => a - b);
+  present.forEach((k, i) => map.set(k, slots[i]!));
+  return map;
+}
+
 /** 收入↔净利润左缘首选间距（适度；二者中点大致对齐绘图区水平中心） */
 export const SUBJECT_SANKEY_ANCHOR_SPAN = 56;
 /**

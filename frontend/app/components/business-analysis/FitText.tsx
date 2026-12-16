@@ -24,6 +24,7 @@ export function FitText({
   style,
   minPx = FIT_TEXT_MIN_PX,
   align = "right",
+  vAlign = "top",
 }: {
   children: ReactNode;
   /** 内容签名；变化时重新测量 */
@@ -31,7 +32,9 @@ export function FitText({
   className?: string;
   style?: CSSProperties;
   minPx?: number;
-  align?: "left" | "right";
+  align?: "left" | "right" | "center";
+  /** 缩小后的字在外层高度内：top（默认，表格）/ middle（卡片副数据，外层需自带高度） */
+  vAlign?: "top" | "middle";
 }) {
   const outerRef = useRef<HTMLSpanElement | null>(null);
   const innerRef = useRef<HTMLSpanElement | null>(null);
@@ -86,11 +89,15 @@ export function FitText({
   }, []);
 
   const right = align === "right";
+  const alignCls = align === "center" ? "text-center" : right ? "text-right" : "text-left";
+  const innerPosCls =
+    (align === "center" ? "left-1/2 -translate-x-1/2" : right ? "right-0" : "left-0") +
+    (vAlign === "middle" ? " top-1/2 -translate-y-1/2" : " top-0");
   return (
     <span
       ref={outerRef}
       data-fit-text=""
-      className={`relative block min-w-0 whitespace-nowrap ${right ? "text-right" : "text-left"} ${className}`}
+      className={`relative block min-w-0 whitespace-nowrap ${alignCls} ${className}`}
       style={style}
     >
       {/* 占位：最小字号下的完整内容，只撑列宽与行高，不可见 */}
@@ -103,7 +110,7 @@ export function FitText({
       </span>
       <span
         ref={innerRef}
-        className={`absolute top-0 inline-block whitespace-nowrap ${right ? "right-0" : "left-0"}`}
+        className={`absolute inline-block whitespace-nowrap ${innerPosCls}`}
       >
         {children}
       </span>

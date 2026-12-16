@@ -784,6 +784,8 @@ def build_project_accounting(src: dict) -> dict:
         profit_total = _period(d["利润"])
         profit_prev_period = _period(d["上年利润"])  # 去年同期，供同比
         profit_prev = sum(d["上年利润"])  # 去年全年，供 3.4「去年全年」
+        income_total = _period(d.get("收入", []))
+        income_prev_period = _period(d.get("上年收入", []))  # 去年同期收入，供「收入同比增减额」
         kpi_b = kpi.get(name, {}).get("流水B", 0.0)
         kpi_rate = round(flow_total / kpi_b * 100, 2) if kpi_b else None
         flow_prev = prev_flow_by_project.get(name, 0.0)
@@ -800,6 +802,8 @@ def build_project_accounting(src: dict) -> dict:
             "name": name, "category": project_dim.get(name, ""), "guishu": project_guishu.get(name, ""),
             "flow": _w(flow_total), "flowLastYear": _w(flow_prev),
             "flowYoy": _w(flow_total - flow_prev),
+            "income": _w(income_total), "incomeLastYear": _w(income_prev_period),
+            "incomeYoy": _w(income_total - income_prev_period),
             "cost": 0.0, "other": 0.0,
             "profit": _w(profit_total), "profitLastYear": _w(profit_prev),
             "profitYoy": _w(profit_total - profit_prev_period),
@@ -885,6 +889,8 @@ def build_project_accounting(src: dict) -> dict:
 
     flowDeltaByProject = {"labels": [p["name"] for p in ranked], "delta": [p["flowYoy"] for p in ranked]}
     profitDeltaByProject = {"labels": [p["name"] for p in ranked], "delta": [p["profitYoy"] for p in ranked]}
+    # 收入变动额（数据源「项目核算」收入 − 上年收入，同期）：流水缺上年数据的年份，前端第一列改用它
+    incomeDeltaByProject = {"labels": [p["name"] for p in ranked], "delta": [p["incomeYoy"] for p in ranked]}
 
     # 项目比率：利润率（利润/收入）、渠道费比例（渠道费/流水）
     channel_by_proj: dict[str, float] = {}
@@ -929,6 +935,8 @@ def build_project_accounting(src: dict) -> dict:
         "projectRatios": projectRatios,
         "flowDeltaByProject": flowDeltaByProject,
         "profitDeltaByProject": profitDeltaByProject,
+        "incomeDeltaByProject": incomeDeltaByProject,
+        "period": {"currentYear": src.get("current_year", ""), "previousYear": src.get("previous_year", "")},
         "flowProfitScatter": flowProfitScatter,
         "monthlyTrend": {"labels": [f"{i}月" for i in range(1, report_month + 1)], "series": monthly_series},
         "accountingTable": {"headers": ["项目", "分类", "流水", "利润", "KPI达成率"], "rows": [[p["name"], p["category"], p["flow"], p["profit"], p["kpiRate"]] for p in projects]},

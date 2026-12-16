@@ -7,6 +7,7 @@ import { OG_FLUID_TEXT } from "../../lib/fluid_type";
 import { formatDecimal1 } from "./format";
 import { ModulePanel } from "./ModulePanel";
 import {
+  applySubjectSankeyTailOrder,
   buildSubjectSankey,
   presentSubjectSankeyColumns,
   subjectSankeyAnchorXMap,
@@ -352,9 +353,11 @@ export function SubjectSankeyChart({
   const columnX = useMemo(() => {
     const columns = presentSubjectSankeyColumns(data.nodes);
     const contentWidth = Math.max(0, hostSize.width - CHART_MARGIN.left - CHART_MARGIN.right);
-    return subjectSankeyAnchorXMap(columns, contentWidth, NODE_WIDTH, CHART_MARGIN.left, {
+    const map = subjectSankeyAnchorXMap(columns, contentWidth, NODE_WIDTH, CHART_MARGIN.left, {
       anchorSpan: ANCHOR_SPAN,
     });
+    // 税费 / 财务费用 / 渠道费 / 净利润：占用原 4 个列位，左→右重排；其它节点 x 不变
+    return applySubjectSankeyTailOrder(map);
   }, [data.nodes, hostSize.width]);
 
   const chart = empty ? (

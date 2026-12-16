@@ -14,6 +14,8 @@ import type { TreemapNode } from "./types";
 const PADDING_Y = 0;
 /** 内边距仅作节点呼吸；躲把手由 ProfitDriversReveal LAYER_SAFE_X 承担 */
 const PADDING_X = 8;
+/** 右缘预留：折叠/展开圆钮在最右列柱外 +9px、半径 6.5，避免被 SVG 边缘裁切 */
+const PADDING_R = 20;
 const MIN_GAP = 28;
 /** 不再用小 MAX_GAP 卡住宽度，否则 viewBox 两侧会留大块空 */
 const MAX_GAP = 220;
@@ -67,7 +69,7 @@ function buildLayout(root: TreemapNode, boxW: number, boxH: number, expanded: Se
   const depthCount = levels.length;
 
   // 2) 根据宽度自适应节点宽与列间距；优先吃满 availableW，避免两侧空白
-  const availableW = Math.max(320, boxW - PADDING_X * 2);
+  const availableW = Math.max(320, boxW - PADDING_X - PADDING_R);
   let nodeW = Math.floor(Math.min(MAX_NODE_W, Math.max(MIN_NODE_W, availableW / (depthCount * 1.45))));
   let gap = depthCount > 1 ? (availableW - nodeW * depthCount) / (depthCount - 1) : 0;
   if (gap < MIN_GAP) {
@@ -81,7 +83,7 @@ function buildLayout(root: TreemapNode, boxW: number, boxH: number, expanded: Se
   }
   gap = Math.max(12, gap);
 
-  const width = PADDING_X * 2 + nodeW * depthCount + gap * Math.max(0, depthCount - 1);
+  const width = PADDING_X + PADDING_R + nodeW * depthCount + gap * Math.max(0, depthCount - 1);
   const usableH = Math.max(200, boxH - PADDING_Y * 2);
 
   // 3) 每层均分高度
@@ -241,17 +243,17 @@ export function ProfitTreemap({
             const fillRatio = rootSize > 0 ? Math.min(1, Math.abs(signed) / rootSize) : 0;
             const fillW = Math.max(1.5, nodeW * fillRatio);
             const pct = rootSize > 0 ? (Math.abs(signed) / rootSize) * 100 : null;
-            // 非叶子（汇总层级）数据条更高，叶子保持细条
+            // 非叶子（汇总层级）数据条更高，叶子（最右端最细分列）保持细条
             const barH = n.isLeaf ? 7 : 13;
-            // 非叶：条居中，名称在上、数值在下；叶：紧凑单行（名称+数值在条下）
-            const barY = n.isLeaf ? n.cy - 11 : n.cy - barH / 2;
-            const nameY = n.isLeaf ? n.cy + 7 : barY - 5;
-            const valueY = n.isLeaf ? n.cy + 7 : barY + barH + 12;
+            // 所有节点统一：条居中，名称在条上方、数值+占比在条下方（叶子仅字号/条高更小）
+            const barY = n.cy - barH / 2;
+            const nameY = barY - (n.isLeaf ? 4 : 5);
+            const valueY = barY + barH + (n.isLeaf ? 11 : 12);
             const valueText =
               n.size != null
                 ? `${isNeg ? "−" : ""}${formatDecimal1(Math.abs(signed))}${pct != null ? `（${isNeg ? "−" : ""}${pct.toFixed(1)}%）` : ""}`
                 : "";
-            const nameMax = Math.max(5, Math.floor((nodeW - (n.isLeaf ? 60 : 8)) / (n.isLeaf ? 10 : 11.5)));
+            const nameMax = Math.max(5, Math.floor((nodeW - 8) / (n.isLeaf ? 10 : 11.5)));
             return (
               <g key={`${n.name}-${i}`}>
                 {/* 底条 + 按占比填充（正负仅蓝/橙） */}
@@ -264,7 +266,7 @@ export function ProfitTreemap({
                   rx={2.5}
                   fill={barFill(signed)}
                 />
-                {/* 非叶：名称在条上方；叶：与数值同行紧凑在条下 */}
+                {/* 名称在条上方（含最右端叶子列，不再与数值同行挤在条下） */}
                 <text
                   x={x}
                   y={nameY}
@@ -275,9 +277,9 @@ export function ProfitTreemap({
                   {truncate(n.name, nameMax)}
                 </text>
                 <text
-                  x={n.isLeaf ? x + nodeW : x}
+                  x={x}
                   y={valueY}
-                  textAnchor={n.isLeaf ? "end" : "start"}
+                  textAnchor="start"
                   style={{ fill: isNeg ? NEG_TEXT : n.isLeaf ? "var(--og-tree-value)" : "var(--og-tree-value-strong)" }}
                   fontSize={n.isLeaf ? 9.5 : 10.5}
                 >
