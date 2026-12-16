@@ -32,6 +32,11 @@ type OverviewBlockDef = {
   >;
   /** 实现注释用：趋势图数据源说明 */
   seriesNote?: string;
+  /** 覆盖右侧图例 / tooltip 系列名（缺省沿用 MonthlyYoyChart 的「本年」「上年」） */
+  currentLabel?: string;
+  previousLabel?: string;
+  /** 右图画本年平均虚线（仅流水块） */
+  showAverage?: boolean;
 };
 
 /**
@@ -39,12 +44,14 @@ type OverviewBlockDef = {
  * 资金卡主指标来自 funds；趋势图用 monthlyOperatingCashflow（经营现金流月度，非资金余额序列）。
  */
 const OVERVIEW_BLOCKS: OverviewBlockDef[] = [
-  { cardKey: "flow", seriesKey: "monthlyFlow" },
+  { cardKey: "flow", seriesKey: "monthlyFlow", showAverage: true },
   { cardKey: "profit", seriesKey: "monthlyProfit" },
   {
     cardKey: "funds",
     seriesKey: "monthlyOperatingCashflow",
     seriesNote: "趋势图数据源=monthlyOperatingCashflow（经营现金流）；主指标=资金卡余额",
+    currentLabel: "本年现金流",
+    previousLabel: "上年现金流",
   },
 ];
 
@@ -52,10 +59,16 @@ function OverviewBlock({
   card,
   series,
   seriesNote,
+  currentLabel,
+  previousLabel,
+  showAverage,
 }: {
   card: KpiCardItem;
   series: MonthlySeries;
   seriesNote?: string;
+  currentLabel?: string;
+  previousLabel?: string;
+  showAverage?: boolean;
 }) {
   return (
     <section
@@ -74,7 +87,13 @@ function OverviewBlock({
           className="pointer-events-none absolute inset-y-0 left-0 w-px bg-gradient-to-b from-transparent via-zinc-800 to-transparent"
         />
         {/* 资金块：图为经营现金流月度，非资金余额时间序列 */}
-        <MonthlyYoyChart data={series} alignTop />
+        <MonthlyYoyChart
+          data={series}
+          alignTop
+          currentLabel={currentLabel}
+          previousLabel={previousLabel}
+          showAverage={showAverage}
+        />
       </div>
     </section>
   );
@@ -106,6 +125,9 @@ function OverviewModule({ data, loading }: { data: OverviewPayload | null; loadi
             card={card}
             series={data[block.seriesKey]}
             seriesNote={block.seriesNote}
+            currentLabel={block.currentLabel}
+            previousLabel={block.previousLabel}
+            showAverage={block.showAverage}
           />
         );
       })}

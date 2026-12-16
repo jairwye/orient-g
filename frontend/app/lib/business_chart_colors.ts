@@ -96,6 +96,13 @@ export const CHART_CHROME = {
   sparkLine: "var(--og-chart-spark-line)",
   /** 上年同期短刻度 */
   prevTick: "var(--og-chart-prev-tick)",
+  /** 全年平均虚线（站点蓝浅蓝版；深 #93c5fd / 浅 #60a5fa） */
+  avgLine: "var(--og-chart-avg-line)",
+  /**
+   * KPI-B / 上年全年底层柱。与平均线同色相：深色 blue-300，浅色改 blue-400
+   * （白底上 #93c5fd 过淡）。渐变用 color-mix，勿再拼 8 位 hex。
+   */
+  kpiSoft: "var(--og-chart-kpi-soft)",
   /** 横向条底轨（浅色 zinc-200） */
   track: "var(--og-chart-track)",
   tooltipBg: "var(--og-chart-tooltip-bg)",

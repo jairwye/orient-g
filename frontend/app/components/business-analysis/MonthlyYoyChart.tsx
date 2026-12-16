@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   Bar,
   ComposedChart,
+  ReferenceLine,
   ResponsiveContainer,
   Scatter,
   Tooltip,
@@ -17,12 +18,15 @@ import {
   BUSINESS_Y_AXIS_WIDTH,
   CHART_CHROME,
 } from "../../lib/business_chart_colors";
+import { averageOfValidMonths } from "../../lib/business_avg";
 import { OG_FLUID_LAYOUT } from "../../lib/fluid_type";
 import { formatDecimal1 } from "./format";
 import type { MonthlySeries } from "./types";
 
 /** 上年刻度：Tableau 式参考记号（非贯穿折线）。深色浅锌白 #e4e4e7，浅色深中性灰（theme.css --og-chart-prev-tick） */
 export const PREV_YEAR_TICK = CHART_CHROME.prevTick;
+/** 全年平均虚线：站点蓝浅蓝版（theme.css --og-chart-avg-line，深浅色各自可读） */
+export const AVG_LINE_COLOR = CHART_CHROME.avgLine;
 /** Y 轴占位（与 YAxis width 一致），用于按 plot 宽算柱比例 */
 const Y_AXIS_W = BUSINESS_Y_AXIS_WIDTH;
 
@@ -59,10 +63,14 @@ function YoyTooltip({
   active,
   payload,
   label,
+  average,
+  averageLabel,
 }: {
   active?: boolean;
   payload?: { name: string; value?: number | null; dataKey: string }[];
   label?: string;
+  average?: number | null;
+  averageLabel?: string;
 }) {
   if (!active || !payload?.length || label == null) return null;
   const items = payload.filter(
@@ -77,6 +85,11 @@ function YoyTooltip({
             {entry.name}: {formatDecimal1(entry.value)}
           </li>
         ))}
+        {average != null && averageLabel && (
+          <li style={{ color: AVG_LINE_COLOR }}>
+            {averageLabel}: {formatDecimal1(average)}
+          </li>
+        )}
       </ul>
     </div>
   );
@@ -86,23 +99,48 @@ function YoyTooltip({
  * 纯 React 固定图例（不用 Recharts Legend / payload）。
  * 即使无上年刻度数据，仍显示「本年」「上年」。
  */
-function YoyLegend() {
+function YoyLegend({
+  currentLabel,
+  previousLabel,
+  averageLabel,
+}: {
+  currentLabel: string;
+  previousLabel: string;
+  /** 有值才显示「本年平均」虚线图例项 */
+  averageLabel?: string;
+}) {
   return (
-    <div className="flex shrink-0 items-center justify-end gap-3 pr-1 text-[11px] text-zinc-400">
-      <span className="flex items-center gap-1">
+    <div className="flex min-w-0 shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-0.5 pr-1 text-[11px] text-zinc-400">
+      <span className="flex min-w-0 items-center gap-1 whitespace-nowrap">
         <i
-          className="inline-block h-2 w-2 rounded-sm"
+          className="inline-block h-2 w-2 shrink-0 rounded-sm"
           style={{ background: BUSINESS_CHART_COLORS.current }}
         />
-        本年
+        {currentLabel}
       </span>
-      <span className="flex items-center gap-1">
+      <span className="flex min-w-0 items-center gap-1 whitespace-nowrap">
         <i
-          className="inline-block h-[2px] w-3 rounded-full"
+          className="inline-block h-[2px] w-3 shrink-0 rounded-full"
           style={{ background: PREV_YEAR_TICK }}
         />
-        上年
+        {previousLabel}
       </span>
+      {averageLabel && (
+        <span className="flex min-w-0 items-center gap-1 whitespace-nowrap">
+          <svg width="14" height="2" aria-hidden className="shrink-0 overflow-visible">
+            <line
+              x1="0"
+              y1="1"
+              x2="14"
+              y2="1"
+              stroke={AVG_LINE_COLOR}
+              strokeWidth={1.5}
+              strokeDasharray="3 2"
+            />
+          </svg>
+          {averageLabel}
+        </span>
+      )}
     </div>
   );
 }
@@ -126,13 +164,24 @@ function computeBarGeometry(containerW: number, categoryCount: number) {
  * 月度同比：本年蓝渐变柱 + 上年短水平刻度（非白折线）。
  * 无有效上年数据时不渲染 Scatter 刻度层，但图例仍保留「本年 / 上年」。
  * @param alignTop 与左栏标题上沿齐：容器顶对齐、禁止垂直居中
+ * @param currentLabel 本年系列的图例 / tooltip 文案（默认「本年」；资金卡传「本年现金流」）
+ * @param previousLabel 上年系列的图例 / tooltip 文案（默认「上年」；资金卡传「上年现金流」）
  */
 export function MonthlyYoyChart({
   data,
   alignTop = false,
+  currentLabel = "本年",
+  previousLabel = "上年",
+  showAverage = false,
+  averageLabel = "本年平均",
 }: {
   data: MonthlySeries;
   alignTop?: boolean;
+  currentLabel?: string;
+  previousLabel?: string;
+  /** 画贯穿全年（X 轴全宽）的本年平均虚线；仅流水卡开启 */
+  showAverage?: boolean;
+  averageLabel?: string;
 }) {
   const gradientId = useId().replace(/:/g, "");
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -150,6 +199,12 @@ export function MonthlyYoyChart({
         };
       }),
     [data]
+  );
+
+  /** 本年平均：仅对已有月份（≤ 报告月，null 不计分母）求算术平均；无有效月 → null 不画线 */
+  const average = useMemo(
+    () => (showAverage ? averageOfValidMonths(data.currentYear) : null),
+    [showAverage, data.currentYear]
   );
 
   /** 整系列无有效上年 → 不挂载 Scatter，避免空刻度层 */
@@ -182,7 +237,11 @@ export function MonthlyYoyChart({
         alignTop ? `h-full justify-start ${OG_FLUID_LAYOUT.chartFill}` : OG_FLUID_LAYOUT.chartMinH
       }`}
     >
-      <YoyLegend />
+      <YoyLegend
+        currentLabel={currentLabel}
+        previousLabel={previousLabel}
+        averageLabel={average != null ? averageLabel : undefined}
+      />
       <div className="min-h-0 min-w-0 flex-1">
         <ResponsiveContainer width="100%" height="100%" minHeight={120}>
           <ComposedChart data={chartData} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
@@ -194,10 +253,24 @@ export function MonthlyYoyChart({
             </defs>
             <XAxis dataKey="name" {...BUSINESS_X_AXIS} />
             <YAxis {...BUSINESS_Y_AXIS} tickFormatter={(v: number) => formatDecimal1(v)} />
-            <Tooltip content={<YoyTooltip />} cursor={{ fill: "rgba(39,39,42,0.35)" }} />
+            <Tooltip
+              content={<YoyTooltip average={average} averageLabel={averageLabel} />}
+              cursor={{ fill: "rgba(39,39,42,0.35)" }}
+            />
+            {/* 全年平均：水平虚线，ReferenceLine 跨满 plot 宽（X 轴全宽）；isFront 保证压在蓝柱上仍可见 */}
+            {average != null && (
+              <ReferenceLine
+                y={average}
+                stroke={AVG_LINE_COLOR}
+                strokeWidth={1.5}
+                strokeDasharray="5 4"
+                ifOverflow="extendDomain"
+                isFront
+              />
+            )}
             <Bar
               dataKey="本年"
-              name="本年"
+              name={currentLabel}
               fill={`url(#${gradientId})`}
               radius={[barRx, barRx, 0, 0]}
               barSize={barSize}
@@ -206,7 +279,7 @@ export function MonthlyYoyChart({
             {hasAnyPriorTick && (
               <Scatter
                 dataKey="上年"
-                name="上年"
+                name={previousLabel}
                 fill={PREV_YEAR_TICK}
                 shape={(props: TickShapeProps) => (
                   <PrevYearTickMark cx={props.cx} cy={props.cy} tickHalf={tickHalf} />

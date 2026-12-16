@@ -67,6 +67,10 @@ export type ProjectItem = {
   flow: number;
   flowLastYear: number;
   flowYoy: number;
+  /** 项目核算 sheet 收入（截至报告月）/ 去年同期 / 变动额；旧后端无此字段 */
+  income?: number;
+  incomeLastYear?: number;
+  incomeYoy?: number;
   cost: number;
   other: number;
   profit: number;
@@ -88,6 +92,10 @@ export type ProjectAccountingPayload = {
   projectRatios: { labels: string[]; profitMargin: (number | null)[]; channelFeeRatio: (number | null)[] };
   flowDeltaByProject: { labels: string[]; delta: number[] };
   profitDeltaByProject: { labels: string[]; delta: number[] };
+  /** 收入变动额（数据源收入 − 上年同期收入）；旧后端无此字段 */
+  incomeDeltaByProject?: { labels: string[]; delta: number[] };
+  /** 数据所属报表年份；旧后端无此字段 */
+  period?: { currentYear: string; previousYear: string };
   flowProfitScatter: { name: string; category: string; flow: number; profit: number }[];
   monthlyTrend: { labels: string[]; series: { name: string; data: number[] }[] };
   accountingTable: { headers: string[]; rows: (string | number | null)[][] };

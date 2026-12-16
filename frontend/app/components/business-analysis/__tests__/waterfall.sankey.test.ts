@@ -1,4 +1,5 @@
 import {
+  applySubjectSankeyTailOrder,
   buildSubjectSankey,
   presentSubjectSankeyColumns,
   subjectSankeyAnchorXMap,
@@ -206,5 +207,32 @@ describe("buildSubjectSankey (original mapping)", () => {
     expect(xMap.get("tax")! - netX).toBeCloseTo(rightStep, 5);
     expect(xMap.get("channelFee")! - xMap.get("tax")!).toBeCloseTo(rightStep, 5);
     expect(xMap.get("cost")! - xMap.get("channelFee")!).toBeCloseTo(rightStep, 5);
+  });
+});
+
+describe("applySubjectSankeyTailOrder", () => {
+  it("税费/财务费用/渠道费/净利润占用原 4 个列位并按此顺序左→右，其它列不动", () => {
+    const cols = ["flow", "income", "netProfit", "tax", "channelFee", "financeExpense", "cost"];
+    const xMap = subjectSankeyAnchorXMap(cols, 1000, 32, 36);
+    const before = new Map(xMap);
+    const slots = ["netProfit", "tax", "channelFee", "financeExpense"]
+      .map((k) => before.get(k)!)
+      .sort((a, b) => a - b);
+    applySubjectSankeyTailOrder(xMap);
+    expect(xMap.get("tax")).toBeCloseTo(slots[0], 5);
+    expect(xMap.get("financeExpense")).toBeCloseTo(slots[1], 5);
+    expect(xMap.get("channelFee")).toBeCloseTo(slots[2], 5);
+    expect(xMap.get("netProfit")).toBeCloseTo(slots[3], 5);
+    for (const k of ["flow", "income", "cost"]) expect(xMap.get(k)).toBe(before.get(k));
+  });
+
+  it("部分尾部节点缺失时只在现有列位内重排，不写入 undefined", () => {
+    const xMap = new Map<string, number>([["flow", 0], ["netProfit", 100], ["tax", 300], ["cost", 400]]);
+    applySubjectSankeyTailOrder(xMap);
+    expect(xMap.get("tax")).toBe(100);
+    expect(xMap.get("netProfit")).toBe(300);
+    expect(xMap.has("channelFee")).toBe(false);
+    expect(xMap.has("financeExpense")).toBe(false);
+    expect(xMap.get("cost")).toBe(400);
   });
 });

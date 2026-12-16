@@ -248,3 +248,64 @@ def test_project_detail_on_empty_source():
     payload = parser.build_project_detail(parser.empty_source(), "项目A")
     assert payload["project"] == "项目A"
     assert len(payload["accounting"]["labels"]) == 12
+
+# ---------------------------------------------------------------------------
+# 项目核算：收入同比（2026 年无上年流水，同比增减额图第一列改取收入变动额）
+# ---------------------------------------------------------------------------
+
+def _scaled_project_src(tmp_path: Path) -> dict:
+    """项目A：本年收入 100万/月、上年收入 40万/月；报告期 1~6 月（元）。"""
+    src = _src_from(tmp_path, cur_last_month=6)
+    pa = src["project_accounting"]["项目A"]
+    pa["收入"] = [1_000_000.0] * 12
+    pa["上年收入"] = [400_000.0] * 12
+    pa["流水"] = [2_000_000.0] * 12
+    pa["利润"] = [300_000.0] * 12
+    pa["上年利润"] = [100_000.0] * 12
+    return src
+
+
+def test_project_accounting_projects_expose_income_yoy(tmp_path):
+    payload = parser.build_project_accounting(_scaled_project_src(tmp_path))
+    proj = next(p for p in payload["projects"] if p["name"] == "项目A")
+    # 截至报告月（6 月）累计，单位万元
+    assert proj["income"] == pytest.approx(600.0)
+    assert proj["incomeLastYear"] == pytest.approx(240.0)
+    assert proj["incomeYoy"] == pytest.approx(360.0)
+    # 旧字段保持不变
+    assert proj["flowYoy"] == pytest.approx(round((2_000_000.0 * 6 - 300.0) / 10000, 2))
+    assert proj["profitYoy"] == pytest.approx(round((300_000.0 - 100_000.0) * 6 / 10000, 2))
+
+
+def test_income_delta_by_project_aligned_with_flow_delta(tmp_path):
+    payload = parser.build_project_accounting(_scaled_project_src(tmp_path))
+    inc = payload["incomeDeltaByProject"]
+    assert inc["labels"] == payload["flowDeltaByProject"]["labels"]
+    assert len(inc["delta"]) == len(inc["labels"])
+    by_name = {p["name"]: p["incomeYoy"] for p in payload["projects"]}
+    assert inc["delta"] == [by_name[n] for n in inc["labels"]]
+    assert by_name["项目A"] == pytest.approx(360.0)
+
+
+def test_project_accounting_reports_period_years(tmp_path):
+    payload = parser.build_project_accounting(_src_from(tmp_path))
+    assert payload["period"] == {"currentYear": "2026", "previousYear": "2025"}
+
+
+def test_project_accounting_legacy_fields_still_present(tmp_path):
+    payload = parser.build_project_accounting(_src_from(tmp_path))
+    for key in ("flowDeltaByProject", "profitDeltaByProject", "projectRatios", "flowByProject", "cards"):
+        assert key in payload
+    assert payload["cards"][0]["incomeYoy"] is not None
+
+
+def test_project_accounting_empty_source_has_income_delta_and_period():
+    payload = parser.build_project_accounting(parser.empty_source())
+    assert payload["incomeDeltaByProject"] == {"labels": [], "delta": []}
+    assert payload["period"] == {"currentYear": "", "previousYear": ""}
+
+
+def test_project_accounting_route_returns_income_delta(env):
+    assert _upload("x.xlsx", _workbook_bytes()).status_code == 200
+    body = client.get("/api/business-analysis/project-accounting", headers=_headers("ba_viewer")).json()
+    assert "incomeDeltaByProject" in body and body["period"]["currentYear"] == "2026"
