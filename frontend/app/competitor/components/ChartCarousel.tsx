@@ -44,9 +44,9 @@ function SlideCard({
       type={onClick ? "button" : undefined}
       onClick={onClick}
       className={
-        "flex h-full min-h-0 flex-col rounded-xl border bg-zinc-900/50 text-left transition-[opacity,box-shadow,border-color] duration-500 " +
+        "og-card-elev flex h-full min-h-0 flex-col rounded-[length:var(--og-radius-panel)] border bg-zinc-900/50 text-left transition-[opacity,box-shadow,border-color] duration-500 " +
         (active
-          ? "border-zinc-600/80 opacity-100 shadow-lg"
+          ? "border-zinc-600/80 opacity-100"
           : "border-zinc-800/50 opacity-55 hover:opacity-75") +
         " " +
         className
@@ -137,13 +137,13 @@ export function ChartCarousel({
 
   const grid = (
     <div
-      className="grid min-h-0 flex-1 gap-3 overflow-hidden"
+      className="grid min-h-0 flex-1 gap-3 overflow-visible"
       style={{
         gridTemplateColumns: `${peekPct}% ${centerPct}% ${peekPct}%`,
         gridTemplateRows: "minmax(0, 1fr)",
       }}
     >
-      <div className="pointer-events-none relative z-0 h-full min-h-0 overflow-hidden rounded-xl">
+      <div className="pointer-events-none relative z-0 h-full min-h-0 overflow-hidden rounded-[length:var(--og-radius-panel)]">
         <div
           className="pointer-events-auto absolute top-0 bottom-0 right-0 overflow-hidden"
           style={{ width: `${innerPct}%` }}
@@ -157,10 +157,11 @@ export function ChartCarousel({
           />
         </div>
       </div>
-      <div className="relative z-10 flex h-full min-h-0 flex-col overflow-hidden">
+      {/* 中心卡不裁切：og-card-elev 右下投影需溢出本格；内容裁切在 SlideCard 内 */}
+      <div className="relative z-10 flex h-full min-h-0 flex-col overflow-visible">
         <SlideCard slide={slides[index]!} active className="h-full" chartHeightPx={chartHeightPx} />
       </div>
-      <div className="pointer-events-none relative z-0 h-full min-h-0 overflow-hidden rounded-xl">
+      <div className="pointer-events-none relative z-0 h-full min-h-0 overflow-hidden rounded-[length:var(--og-radius-panel)]">
         <div
           className="pointer-events-auto absolute top-0 bottom-0 left-0 overflow-hidden"
           style={{ width: `${innerPct}%` }}
@@ -178,7 +179,7 @@ export function ChartCarousel({
   );
 
   return (
-    <div className={"relative flex flex-col overflow-hidden " + height}>
+    <div className={"relative flex flex-col overflow-visible " + height}>
       {dotsPosition === "top" ? dots : null}
       {grid}
       {dotsPosition === "bottom" ? dots : null}

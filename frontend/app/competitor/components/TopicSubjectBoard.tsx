@@ -25,7 +25,7 @@ export function TopicSubjectBoard({ groups, snapshot, delayMs = 200 }: Props) {
           {groups.map((group) => (
             <article
               key={group.topic}
-              className="rounded-lg border border-zinc-800/80 bg-zinc-900/35 p-3.5 sm:p-4"
+              className="og-card-elev rounded-[length:var(--og-radius-panel)] border border-zinc-800/80 bg-zinc-900/35 p-3.5 sm:p-4"
               style={{ borderLeftWidth: 3, borderLeftColor: BUSINESS_CHART_COLORS.current }}
             >
               <header className="mb-2.5">

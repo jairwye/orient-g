@@ -50,10 +50,10 @@ function PanelCard({
       type={onClick ? "button" : undefined}
       onClick={onClick}
       className={
-        "flex flex-col rounded-xl border bg-zinc-900/50 text-left transition-[opacity,box-shadow,border-color] duration-500 " +
+        "og-card-elev flex flex-col rounded-[length:var(--og-radius-panel)] border bg-zinc-900/50 text-left transition-[opacity,box-shadow,border-color] duration-500 " +
         (clipContent ? "h-full min-h-0 " : "") +
         (active
-          ? "border-zinc-600/80 opacity-100 shadow-lg"
+          ? "border-zinc-600/80 opacity-100"
           : "border-zinc-800/50 opacity-55 hover:opacity-75") +
         " " +
         className
@@ -174,7 +174,7 @@ export function CompanyPeekCarousel({
           alignItems: "start",
         }}
       >
-        <div className="relative z-0 overflow-hidden rounded-xl" style={peekClipStyle}>
+        <div className="relative z-0 overflow-hidden rounded-[length:var(--og-radius-panel)]" style={peekClipStyle}>
           <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
             <div
               className="pointer-events-auto absolute top-0 bottom-0 right-0 overflow-hidden"
@@ -193,7 +193,7 @@ export function CompanyPeekCarousel({
         <div ref={centerRef} className="relative z-10 w-full overflow-visible">
           <PanelCard slide={slides[safeIndex]!} active className="w-full" />
         </div>
-        <div className="relative z-0 overflow-hidden rounded-xl" style={peekClipStyle}>
+        <div className="relative z-0 overflow-hidden rounded-[length:var(--og-radius-panel)]" style={peekClipStyle}>
           <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
             <div
               className="pointer-events-auto absolute top-0 bottom-0 left-0 overflow-hidden"

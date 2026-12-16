@@ -99,6 +99,8 @@
 
 ## 3. 经营数据摘要
 
+> **状态（2026-12，PR #31 起）**：经营数据页与财务后台上传已切换到 §3A `/api/business-analysis/*`。本节 `/api/business/*`（`business.xlsx` 单表）**前端已无调用**，仅为兼容保留；下线前须先评估首页/外部调用方并在此标注弃用日期。
+
 - **路径**：`GET /api/business/summary`
 - **响应**：首页展示经营数据概览（如关键指标、简单图表数据）。
 
@@ -162,7 +164,7 @@
 
 **区块 3：流水按项目（实际 vs 目标）**
 
-- 某行 **列 B 为「流水」、列 C/D/E/F… 为项目名**（如「破天一剑」「丝路传说」等），视为表头。
+- 某行 **列 B 为「流水」、列 C/D/E/F… 为项目名**（如「项目 A」「项目 B」等），视为表头。
 - 下一行 **列 B 为「本年累计」**（或「实际」），列 C 起为各项目数值。
 - 再下一行 **列 B 为「目标」**，列 C 起为各项目数值。
 - 解析得到：`labels` = 项目名，`actual` = 本年累计/实际，`target` = 目标。
@@ -179,6 +181,34 @@
 - **展示位置**：经营数据页第一个卡片为「流水」卡片；大数字为「本年流水」（来自 `stats[0].value`），下方一行显示「目标 xxx 万元」。
 - **目标数字**：**优先**使用区块 1 流水下「目标」行的单值，即 `stats[0].targetValue`（后端从区块 1 解析：B=「目标」那一行的 C 列）。若该值为空或「—」，则**回退**为 `flowCompare.target` 数组求和（区块 3 各项目目标之和）。前端据此展示「目标 {formatNumber(flowTarget)} {stats[0].desc}」。
 - **完成比例**：卡片右上角「完成比例」来自区块 1 中流水下的「完成比例」行（`stats[0].completionRatio`），与「目标」取数无关。
+
+---
+
+## 3A. 经营分析（经营数据页，多 sheet 数据源）
+
+> 实现：`backend/routers/business_analysis.py`（薄路由）+ `backend/services/business_source_parser.py`（解析/聚合）；前端 `frontend/app/components/BusinessDashboard.tsx` + `components/business-analysis/`。
+
+**数据源**
+
+- 唯一来源：`{UPLOAD_DIR}/网页经营分析数据源.xlsx`（财务后台上传；`uploads/` 已 gitignore，不入库）。不读仓库外或开发目录的副本。
+- 必需工作表：`利润表`、`现金流量表`、`资金`、`流水`；可选：`项目列表`、`部门列表`、`科目列表`、`项目核算`、`KPI`、`利润构成`、`人员`、`明细账`（缺失时对应模块为空）。
+- 文件缺失或无法解析时，读接口返回**空结构（200）**，不返回 500；服务端日志只记录文件名/异常类型，不记录指标明细。
+- 解析结果按文件 `mtime+size` 进程内缓存；首次解析加锁串行。
+- 报告期月份 `reportMonth`：取 `资金` sheet 最新时点月份；无资金数据时取本年 `利润表` 最新月份。
+- 金额单位：源数据为「元」，接口统一返回「万元」（2 位小数）。
+- 可选展示配置：`{UPLOAD_DIR}/business_analysis_treemap.json`，`{"exclude_projects": ["项目名", ...]}`——这些项目不作为利润树状图叶子展示（金额仍计入所属分组）。项目名属业务数据，**只能放在该运行时文件中，不得写进代码**。
+
+**接口**
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|------|------|------|------|
+| GET | `/api/business-analysis/overview` | `_require_view_business_dashboard` | 模块 1：`period`、`cards[flow/profit/funds]`、`monthlyFlow`/`monthlyProfit`/`monthlyOperatingCashflow`（12 个月，本年报告月之后为 `null`） |
+| GET | `/api/business-analysis/profit-drivers` | 同上 | 模块 2：`waterfall.items[]`（流水→渠道费→收入→成本费用→净利润）、`treemap`（层级取自 `利润构成` sheet 行顺序 + `项目列表` 归属 + `项目核算` 利润） |
+| GET | `/api/business-analysis/project-accounting` | 同上 | 模块 3：`cards`（端游/手游/全项目）、`overseasRatio`、`projects[]`、`flowAchievement`、`profitAchievement`、`projectRatios`、`flowDeltaByProject`、`profitDeltaByProject`、`flowProfitScatter` 等 |
+| GET | `/api/business-analysis/project-detail?project=` | 同上；`project` 必填，1–200 字符 | 模块 4：`accounting.rows`（科目树，12 个月）、`fixedVariable.rows`、`comparison.rows`（本年累计/当月/上月对比）、`costComparison` |
+| POST | `/api/business-analysis/upload` | `_require_admin` | `multipart/form-data`：`file`（仅 `.xlsx`，≤ 50MB）。先写临时文件并校验必需工作表，通过后原子替换数据源；失败返回 400（不覆盖旧文件），超限 413。成功 `{ "ok": true, "message": "..." }`；审计日志记录操作人与字节数 |
+
+前端类型定义见 `frontend/app/components/business-analysis/types.ts`；字段增删须同步本节与该文件。
 
 ---
 
@@ -650,3 +680,18 @@ type VerticalReportSnapshot = {
 - **身份映射**：`GET/PUT/DELETE /api/admin/feishu/identity…`
 - **Bot 状态 / 到期轻推**：探测与 `due-push`（默认 dry-run）
 - **长连接事件入口**：`POST /api/admin/feishu/bot/event`（内网 Gateway；`FEISHU_BOT_EVENT_TOKEN` 或 admin JWT；**禁止**公网 Webhook）
+
+---
+
+## 12. 账号偏好（前缀 `/api/auth`）
+
+> 实现：`backend/routers/auth.py` + `backend/services/user_preferences_store.py`（表 `user_preferences`，Alembic `20261216_125a_user_prefs`）；前端 `frontend/app/contexts/ThemeContext.tsx`、`lib/theme.ts`。UI 见 [`specs/ui/theme-and-settings.md`](../ui/theme-and-settings.md)。
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|------|------|------|------|
+| GET | `/api/auth/me` | 登录 JWT | 新增字段 `preferences: { "theme": "dark" \| "light" \| "system" \| null }`；读取失败（如迁移未执行）时为 `{ "theme": null }`，不影响登录 |
+| GET | `/api/auth/preferences` | 登录 JWT（且用户仍存在） | 仅本人；无记录时 `{ "theme": null }`。未登录 401，用户已删除 403 |
+| PUT | `/api/auth/preferences` | 同上 | 请求体 `{ "theme": "dark" \| "light" \| "system" }`；字段白名单（多余字段 422）；用户名取自 JWT，不接受请求体指定。响应 `{ "theme": "..." }` |
+
+- 用户名按小写存储；只存外观偏好，不存业务数据。
+- 前端取值优先级：服务端偏好 > 本人 localStorage 缓存（仅防首屏闪烁）> 默认深色；登出/会话失效时清缓存回到深色。

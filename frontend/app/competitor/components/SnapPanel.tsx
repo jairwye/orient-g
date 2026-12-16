@@ -27,6 +27,12 @@ export function SnapPanel({
 
 export function SnapContent({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
-    <div className={"w-full px-6 py-3 md:px-8 md:py-4 " + className}>{children}</div>
+    <div
+      className={
+        "w-full pl-[var(--og-main-pad)] pr-[var(--og-main-pad-r)] py-3 md:py-4 " + className
+      }
+    >
+      {children}
+    </div>
   );
 }

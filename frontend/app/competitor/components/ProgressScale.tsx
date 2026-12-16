@@ -56,11 +56,11 @@ export function ProgressScale({ activeSnapId, onNavigate, entries: entriesProp }
                     "block rounded-full transition-all duration-300 ease-out " +
                     (isActive
                       ? isMain
-                        ? "h-2.5 w-2.5 bg-blue-600 shadow-[0_0_10px_rgba(37,99,235,0.5)]"
-                        : "h-2 w-2 bg-blue-400 shadow-[0_0_8px_rgba(96,165,250,0.45)]"
+                        ? "h-[var(--og-scale-active-size)] w-[var(--og-scale-active-size)] bg-blue-600 shadow-[0_0_10px_rgba(37,99,235,0.5)]"
+                        : "h-[var(--og-scale-active-sub-size)] w-[var(--og-scale-active-sub-size)] bg-[color:var(--og-scale-active-sub-bg)] shadow-[0_0_8px_rgba(96,165,250,0.45)]"
                       : isMain
-                        ? "h-2 w-2 border border-zinc-600 bg-zinc-800 group-hover/dot:border-zinc-400"
-                        : "h-1.5 w-1.5 bg-zinc-600 group-hover/dot:bg-zinc-400")
+                        ? "h-2 w-2 border border-[color:var(--og-scale-dot-border)] bg-[color:var(--og-scale-dot-bg)] group-hover/dot:border-[color:var(--og-scale-dot-border-hover)] group-hover/dot:bg-[color:var(--og-scale-dot-bg-hover)]"
+                        : "h-1.5 w-1.5 bg-[color:var(--og-scale-sub-dot)] group-hover/dot:bg-[color:var(--og-scale-sub-dot-hover)]")
                   }
                 />
               </span>
@@ -68,7 +68,7 @@ export function ProgressScale({ activeSnapId, onNavigate, entries: entriesProp }
                 className={
                   "leading-none transition-all duration-300 ease-out " +
                   (isExpanded ? "whitespace-nowrap text-[10px] opacity-100 sm:text-[11px]" : "max-w-0 overflow-hidden opacity-0") +
-                  (isActive || isExpanded ? " font-medium text-blue-200" : " text-zinc-500")
+                  (isActive || isExpanded ? " font-medium text-[color:var(--og-scale-label-active)]" : " text-[color:var(--og-scale-label-idle)]")
                 }
               >
                 {entry.fullLabel}

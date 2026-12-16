@@ -1,12 +1,11 @@
 "use client";
 
-import { Fragment, useEffect, useState } from "react";
-import { Pause, Play, TrendingDown, TrendingUp } from "lucide-react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { TrendingDown, TrendingUp } from "lucide-react";
 import {
   Area,
   AreaChart,
   Bar,
-  BarChart,
   CartesianGrid,
   Cell,
   ComposedChart,
@@ -14,21 +13,40 @@ import {
   Line,
   Pie,
   PieChart,
-  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
-import { formatDecimal1 } from "../../competitor/lib/format";
-import { ChartPanel } from "../../competitor/components/ChartPanel";
-import { BUSINESS_CHART_COLORS } from "../../lib/business_chart_colors";
+import { formatDecimal1 } from "./format";
+import {
+  BUSINESS_CHART_COLORS,
+  BUSINESS_GRID,
+  BUSINESS_PANEL,
+  BUSINESS_SERIES_EXTRA,
+  BUSINESS_TREND_COLORS,
+  BUSINESS_X_AXIS,
+  BUSINESS_Y_AXIS,
+  CHART_CHROME,
+  CHART_TOOLTIP_CONTENT_STYLE,
+} from "../../lib/business_chart_colors";
+import { OG_FLUID_TEXT } from "../../lib/fluid_type";
+import { OgScrollArea } from "../OgCustomScrollbar";
+import { FitText } from "./FitText";
+import { TabCarouselPanel } from "./TabCarouselPanel";
 import { useProjectAccounting, useProjectDetail } from "./useBusinessAnalysis";
 import type { ComparisonRow, MonthRow, ProjectDetailPayload } from "./types";
+import { WF_DECREASE } from "./waterfall";
 
-const FLOW_STROKE = BUSINESS_CHART_COLORS.current; // #2563eb 与 1.2 折线一致
-const PROFIT_POS = "#2563eb"; // 利润正：蓝
-const PROFIT_NEG = "#ef4444"; // 利润负：红
+const FLOW_STROKE = BUSINESS_CHART_COLORS.current; // #2563eb 站点蓝
+/** 利润驱动因素瀑布「减少/亏损」橙 = BUSINESS_SERIES_EXTRA.orange (#FB923C) */
+const COST_STROKE = WF_DECREASE;
+
+/** 默认选中列表首项：后端 projects[] 已按「端游优先、本年流水降序」排序。项目名属业务数据，不得写进代码 */
+function resolveDefaultProjectName(projects: { name: string }[]): string | null {
+  return projects[0]?.name ?? null;
+}
+
 function formatTooltip(v: unknown, name: string): [string, string] {
   const n = typeof v === "number" ? v : v == null ? null : Number(v);
   if (n == null || Number.isNaN(n)) return ["—", name];
@@ -36,7 +54,14 @@ function formatTooltip(v: unknown, name: string): [string, string] {
 }
 
 // ── 4.1 趋势 + 对比分析（原 4.1 + 4.2 合并，参考 OG Over Time 风格） ──────────
-function TrendComparisonPanel({ data }: { data: ProjectDetailPayload }) {
+function TrendComparisonPanel({
+  data,
+  embedded = false,
+}: {
+  data: ProjectDetailPayload;
+  /** 嵌在右侧文件夹面板内时去掉外框，避免双边 */
+  embedded?: boolean;
+}) {
   const labels = data.accounting.labels;
   const rowMap = new Map(data.accounting.rows.map((r) => [r.name, r.data]));
 
@@ -58,13 +83,13 @@ function TrendComparisonPanel({ data }: { data: ProjectDetailPayload }) {
     项目承担: projectBorne[i] ?? null,
   }));
 
-  // 堆叠柱：同成本色 #ea580c 的 HSL 同色渐变（非透明度，深色底更干净）
+  // 堆叠柱：借竞品色板区分费用科目
   const STACK_COLORS = [
-    "#c2410c", // orange-700 深
-    "#ea580c", // orange-600
-    "#f97316", // orange-500
-    "#fb923c", // orange-400
-    "#fdba74", // orange-300 浅
+    BUSINESS_SERIES_EXTRA.rose,
+    BUSINESS_SERIES_EXTRA.orange,
+    BUSINESS_SERIES_EXTRA.amber,
+    BUSINESS_SERIES_EXTRA.violet,
+    BUSINESS_SERIES_EXTRA.indigo,
   ];
 
   const rows = data.comparison.rows;
@@ -78,55 +103,44 @@ function TrendComparisonPanel({ data }: { data: ProjectDetailPayload }) {
     { name: "项目承担", value: sum(projectBorne), color: STACK_COLORS[4] },
   ];
   const costTotal = costShare.reduce((acc, d) => acc + d.value, 0);
-  // 初始全部折叠
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  // 初始：仅「营业成本」展开（作为“可点开”的提示），其余折叠
+  const [expanded, setExpanded] = useState<Record<string, boolean>>(() => initialExpanded(rows, false, OPEN_NAMES_COMPARISON));
   const onToggle = (key: string) => setExpanded((e) => ({ ...e, [key]: !e[key] }));
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-sky-900/40 bg-gradient-to-br from-[#0a1421] to-[#0d1b2c]">
+    <div
+      className={
+        "flex h-full min-h-0 flex-col " +
+        (embedded ? "min-w-0 overflow-hidden" : BUSINESS_PANEL.card)
+      }
+    >
       {/* 上方：标题行（趋势标题与费用占比标题同一水平线） */}
-      <div className="flex shrink-0 items-center gap-2 px-2 pb-2 pt-5">
+      <div className="flex shrink-0 items-center gap-2 px-2 pb-2 pt-4">
         <div className="min-w-0 flex-1 px-3">
-          <h3 className="text-sm font-bold" style={{ color: "#67e8f9" }}>
-            趋势 · 对比分析
-          </h3>
+          <h3 className={BUSINESS_PANEL.title}>趋势 · 对比分析</h3>
         </div>
         <div className="w-[250px] shrink-0">
-          <p className="text-sm font-bold" style={{ color: "#67e8f9" }}>
-            费用占比
-          </p>
+          <p className={BUSINESS_PANEL.title}>费用占比</p>
         </div>
       </div>
       <div className="flex h-[200px] shrink-0 gap-2 px-2">
         <div className="min-w-0 flex-1">
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={chartData} margin={{ top: 6, right: 16, left: 0, bottom: 0 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#1e3a5f" vertical={false} />
-            <XAxis dataKey="name" tick={{ fill: "#94a3b8", fontSize: 11 }} />
-            <YAxis
-              tick={{ fill: "#94a3b8", fontSize: 11 }}
-              tickFormatter={(v: number) => formatDecimal1(v)}
-            />
+            <CartesianGrid {...BUSINESS_GRID} />
+            <XAxis dataKey="name" {...BUSINESS_X_AXIS} />
+            <YAxis {...BUSINESS_Y_AXIS} tickFormatter={(v: number) => formatDecimal1(v)} />
             <Tooltip
               formatter={(v, name) => formatTooltip(v, String(name))}
-              contentStyle={{
-                background: "#18181b",
-                border: "1px solid #52525b",
-                borderRadius: 4,
-                padding: "4px 8px",
-                fontSize: 10,
-                lineHeight: 1.625,
-                color: "#e4e4e7",
-                boxShadow: "0 10px 15px -3px rgb(0 0 0 / 0.3)",
-              }}
-              labelStyle={{ color: "#e4e4e7", fontSize: 10 }}
-              itemStyle={{ color: "#e4e4e7", fontSize: 10 }}
+              contentStyle={CHART_TOOLTIP_CONTENT_STYLE}
+              labelStyle={{ color: CHART_CHROME.tooltipText, fontSize: 10 }}
+              itemStyle={{ color: CHART_CHROME.tooltipText, fontSize: 10 }}
             />
             <Legend
               verticalAlign="top"
               align="right"
               content={() => (
-                <div className="flex flex-wrap items-center justify-end gap-3 pr-2 pt-1 text-[10px] text-zinc-400">
+                <div className="flex flex-wrap items-center justify-end gap-3 pr-2 pt-1 text-[11px] text-zinc-400">
                   {[
                     { label: "收入", color: FLOW_STROKE },
                     { label: "主营成本", color: STACK_COLORS[0] },
@@ -172,17 +186,8 @@ function TrendComparisonPanel({ data }: { data: ProjectDetailPayload }) {
                     costTotal ? `${((Number(v) / costTotal) * 100).toFixed(1)}%` : "—",
                     String(name),
                   ]}
-                  contentStyle={{
-                    background: "#18181b",
-                    border: "1px solid #52525b",
-                    borderRadius: 4,
-                    padding: "4px 8px",
-                    fontSize: 10,
-                    lineHeight: 1.625,
-                    color: "#e4e4e7",
-                    boxShadow: "0 10px 15px -3px rgb(0 0 0 / 0.3)",
-                  }}
-                  itemStyle={{ color: "#e4e4e7", fontSize: 10 }}
+                  contentStyle={CHART_TOOLTIP_CONTENT_STYLE}
+                  itemStyle={{ color: CHART_CHROME.tooltipText, fontSize: 10 }}
                 />
                 <Pie
                   data={costShare}
@@ -206,7 +211,7 @@ function TrendComparisonPanel({ data }: { data: ProjectDetailPayload }) {
                       <text
                         x={x}
                         y={y}
-                        fill="#a1a1aa"
+                        fill={CHART_CHROME.axisText}
                         fontSize={10}
                         textAnchor={x > Number(cx) ? "start" : "end"}
                         dominantBaseline="central"
@@ -226,9 +231,20 @@ function TrendComparisonPanel({ data }: { data: ProjectDetailPayload }) {
         </div>
       </div>
 
-      {/* 下方：对比分析表（右侧滚动条，样式与 4.3 一致） */}
-      <div className="proj-list-scroll proj-scroll-thin mt-3 min-h-0 flex-1 overflow-auto border-t border-sky-900/40 px-4">
-        <ComparisonTableRows rows={rows} expanded={expanded} onToggle={onToggle} />
+      {/* 下方：对比分析表（与主壳同一套 OgScrollArea 自绘条） */}
+      {/* 与「月度数据」同构：外层只负责 mt/border，OgScrollArea 与 MonthTable 一致 min-h-0 flex-1；
+          表格包一层 overflow-clip（不建滚动容器，sticky 表头仍相对宿主）→ 折叠行（visibility:collapse）
+          的单元格内容溢出不再计入宿主 scrollHeight，滚到最后一行即止；overscroll-contain 禁止滚动链外溢 */}
+      <div className="mt-3 flex min-h-0 flex-1 flex-col border-t border-zinc-800">
+        <OgScrollArea
+          className="min-h-0 flex-1"
+          contentClassName="px-4 overscroll-contain"
+          overflow="y"
+        >
+          <div className="overflow-clip">
+            <ComparisonTableRows rows={rows} expanded={expanded} onToggle={onToggle} />
+          </div>
+        </OgScrollArea>
       </div>
     </div>
   );
@@ -238,6 +254,118 @@ function TrendComparisonPanel({ data }: { data: ProjectDetailPayload }) {
 type AmountKey = "cum" | "lastCum" | "cur" | "last" | "prev";
 const AMOUNT_KEYS: AmountKey[] = ["cum", "lastCum", "cur", "last", "prev"];
 const DELTA_KEYS = new Set(["cumDelta", "curDelta", "momDelta"]);
+
+const hasNum = (v: number | null | undefined): boolean => typeof v === "number" && Number.isFinite(v);
+
+/** 空列收窄：只占「列头文字 + 极窄内边距」（w-[1%] + nowrap = 按最小内容宽）。判断按全部行（含折叠子行）→ 展开/收起不跳动 */
+const EMPTY_COL_TH = "w-[1%] px-1";
+const EMPTY_COL_TD = "w-[1%] px-1";
+
+type NamedRow = { name: string; children?: NamedRow[] };
+function flattenNames(rows: NamedRow[], depth = 0, out: { name: string; depth: number }[] = []) {
+  for (const r of rows) {
+    out.push({ name: r.name, depth });
+    if (r.children?.length) flattenNames(r.children, depth + 1, out);
+  }
+  return out;
+}
+
+/**
+ * 行头列表头：不显示「科目」字样（sr-only 保留语义）。
+ * 内含不可见占位：按「全部行（含折叠子行）」的名称 + 缩进撑开行头列宽 → 展开/收起时行头列宽不跳动。
+ */
+function RowHeadTh({ rows, rowSpan, childCls }: { rows: NamedRow[]; rowSpan?: number; childCls: [string, string] }) {
+  const names = flattenNames(rows);
+  return (
+    <th
+      rowSpan={rowSpan}
+      scope="col"
+      className="sticky top-0 z-20 w-[1%] whitespace-nowrap border-r border-zinc-800 bg-[var(--og-table-surface)] px-2 py-2 text-left"
+    >
+      <span className="sr-only">科目</span>
+      <span aria-hidden="true" className="pointer-events-none invisible block h-0 overflow-hidden">
+        {names.map((n, i) => (
+          <span key={i} className={`block whitespace-nowrap ${n.depth === 0 ? "text-sm font-medium" : n.depth === 1 ? childCls[0] : childCls[1]}`} style={{ paddingLeft: n.depth * 16 }}>
+            {n.name}
+          </span>
+        ))}
+      </span>
+    </th>
+  );
+}
+
+/** 可展开提示：嵌在缩进槽（行头左内边距 8px / 每级 16px）里的 5px 细 chevron，不占行头宽度 */
+function ExpandChevron({ open, depth }: { open: boolean; depth: number }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="pointer-events-none absolute top-1/2 h-[5px] w-[5px] border-b border-r transition-transform duration-150"
+      style={{
+        // 深色纯白；浅色白底不可见 → theme.css 里 --og-expand-chevron 取 zinc-500
+        borderColor: "var(--og-expand-chevron)",
+        left: depth * 16 + 2,
+        transform: open ? "translateY(-75%) rotate(45deg)" : "translateY(-50%) rotate(-45deg)",
+      }}
+    />
+  );
+}
+
+/** 默认展开集合（key = `/一级科目名`）：names 内的科目展开；allTop=true 时一级分组全部展开 */
+const OPEN_NAMES_COMPARISON = ["营业成本"];
+const OPEN_NAMES_MONTH = ["营业成本", "直接费用"];
+function initialExpanded(
+  rows: { name: string; children?: unknown[] }[],
+  allTop: boolean,
+  names: string[],
+): Record<string, boolean> {
+  const out: Record<string, boolean> = {};
+  for (const r of rows) {
+    if (!r.children?.length) continue;
+    if (allTop || names.includes(r.name)) out[`/${r.name}`] = true;
+  }
+  return out;
+}
+
+/**
+ * 展开视觉（三张表统一）：展开不改行底色。层级 = 缩进 + 左侧细竖线 + 字号/字色阶（父 medium 亮 → 子 常规 → 孙 更淡）；
+ * 子行之间仅一条细分隔线；hover 用中性灰 alpha 淡高亮（深/浅主题都可见）。
+ */
+/**
+ * 展开视觉开关：
+ * - "zebra"（默认）：只在展开的子行内按「子行序号」交替极淡底色（偶数序号着色），父行不着色，无行间分隔线；
+ * - "plain"：展开不改底色，子行之间仅一条细分隔线。
+ * 底色用中性灰 alpha，深/浅主题都协调；hover 强度高于斑马纹，二者不冲突。
+ */
+type ExpandStyle = "plain" | "zebra";
+const EXPAND_STYLE = "zebra" as ExpandStyle;
+// zebra：theme.css 的 .og-row-hover（hover 同样左右渐消）；plain：中性灰纯色
+const ROW_HOVER = EXPAND_STYLE === "zebra" ? " og-row-hover" : " hover:bg-[rgb(127_127_127/0.09)]";
+const EXPANDABLE_TR = ROW_HOVER + " cursor-pointer";
+const CHILD_SEP = " border-t border-zinc-800/50";
+const ZEBRA_BG = " og-zebra-row"; // theme.css：站点蓝低透明度 + 整行左右渐消（--og-zebra-fade-*）
+/** 子行（depth≥1）附加类：plain=顶部细线；zebra=偶数序号淡底。idx = 该行在同级兄弟中的序号 */
+const childRowCls = (isChild: boolean, idx: number): string =>
+  !isChild ? "" : EXPAND_STYLE === "zebra" ? (idx % 2 === 0 ? ZEBRA_BG : "") : CHILD_SEP;
+
+// 层级只靠缩进（td paddingLeft = 8 + depth*16，槽宽不变）+ 字号/字色阶 + 斑马纹区分，不再画左侧竖线。
+const EXPAND_BTN =
+  "cursor-pointer rounded-sm underline decoration-dotted decoration-zinc-500/70 underline-offset-[3px] " +
+  "focus-visible:outline focus-visible:outline-1 focus-visible:outline-blue-500";
+
+// 11 列：0 cum, 1 lastCum, 2 cumDelta, 3 cumYoy, 4 cur, 5 last, 6 curDelta, 7 curYoy, 8 prev, 9 momDelta, 10 momRate
+const COMPARISON_COLUMNS: { key: string; get: (r: ComparisonRow) => number | null; divider: boolean }[] = [
+  { key: "cum", get: (r) => r.cum, divider: false },
+  { key: "lastCum", get: (r) => r.lastCum, divider: false },
+  { key: "cumDelta", get: (r) => r.cumDelta, divider: false },
+  { key: "cumYoy", get: (r) => r.cumYoy, divider: false },
+  { key: "cur", get: (r) => r.cur, divider: true },        // 当月 组起始
+  { key: "last", get: (r) => r.last, divider: false },
+  { key: "curDelta", get: (r) => r.curDelta, divider: false },
+  { key: "curYoy", get: (r) => r.curYoy, divider: false },
+  { key: "prev", get: (r) => r.prev, divider: true },      // 上月环比 组起始
+  { key: "momDelta", get: (r) => r.momDelta, divider: false },
+  { key: "momRate", get: (r) => r.momRate, divider: false },
+];
 
 // 4.1 下方对比表（参考 OG 风格：无横线、青色表头、仅组间竖线）
 function ComparisonTableRows({
@@ -271,27 +399,53 @@ function ComparisonTableRows({
     }
   };
   walk(rows);
+  // 空列：整列（含折叠子行）都没有数字 → 收窄；按全部行判断，展开/收起不跳动
+  const emptyKeys = new Set<string>();
+  const nonEmpty = new Set<string>();
+  const scan = (list: ComparisonRow[]) => {
+    for (const r of list) {
+      for (const c of COMPARISON_COLUMNS) if (hasNum(c.get(r))) nonEmpty.add(c.key);
+      if (r.children?.length) scan(r.children);
+    }
+  };
+  scan(rows);
+  for (const c of COMPARISON_COLUMNS) if (!nonEmpty.has(c.key)) emptyKeys.add(c.key);
+  const HEADS: { key: string; label: string }[] = [
+    { key: "cum", label: "本年累计" },
+    { key: "lastCum", label: "上年同期" },
+    { key: "cumDelta", label: "增减额" },
+    { key: "cumYoy", label: "同比%" },
+    { key: "cur", label: "当月金额" },
+    { key: "last", label: "上年同月" },
+    { key: "curDelta", label: "增减额" },
+    { key: "curYoy", label: "同比%" },
+    { key: "prev", label: "上月金额" },
+    { key: "momDelta", label: "增减额" },
+    { key: "momRate", label: "环比%" },
+  ];
+  const dividerKeys = new Set(COMPARISON_COLUMNS.filter((c) => c.divider).map((c) => c.key));
   return (
     <table className="w-full text-sm tabular-nums">
-        <thead style={{ color: "#67e8f9" }}>
+        <thead className="text-zinc-300">
           <tr className="text-xs font-medium">
-            <th rowSpan={2} className="sticky top-0 z-20 border-r border-sky-900/60 bg-[#0a1421] px-2 py-2 text-left">科目</th>
-            <th colSpan={4} className="sticky top-0 z-20 h-9 bg-[#0a1421] px-2 py-0 text-center text-sm font-semibold">本年累计</th>
-            <th colSpan={4} className="sticky top-0 z-20 h-9 border-l border-sky-900/60 bg-[#0a1421] px-2 py-0 text-center text-sm font-semibold">当月</th>
-            <th colSpan={3} className="sticky top-0 z-20 h-9 border-l border-sky-900/60 bg-[#0a1421] px-2 py-0 text-center text-sm font-semibold">上月</th>
+            <RowHeadTh rows={rows} rowSpan={2} childCls={["text-xs", "text-xs"]} />
+            <th colSpan={4} className="whitespace-nowrap sticky top-0 z-20 h-9 bg-[var(--og-table-surface)] px-2 py-0 text-center text-sm font-semibold">本年累计</th>
+            <th colSpan={4} className="whitespace-nowrap sticky top-0 z-20 h-9 border-l border-zinc-800 bg-[var(--og-table-surface)] px-2 py-0 text-center text-sm font-semibold">当月</th>
+            <th colSpan={3} className="whitespace-nowrap sticky top-0 z-20 h-9 border-l border-zinc-800 bg-[var(--og-table-surface)] px-2 py-0 text-center text-sm font-semibold">上月</th>
           </tr>
           <tr className="text-xs font-medium">
-            <th className="sticky top-9 z-20 bg-[#0a1421] px-2 py-1 text-right">本年累计</th>
-            <th className="sticky top-9 z-20 bg-[#0a1421] px-2 py-1 text-right">上年同期</th>
-            <th className="sticky top-9 z-20 bg-[#0a1421] px-2 py-1 text-right">增减额</th>
-            <th className="sticky top-9 z-20 bg-[#0a1421] px-2 py-1 text-right">同比%</th>
-            <th className="sticky top-9 z-20 border-l border-sky-900/60 bg-[#0a1421] px-2 py-1 text-right">当月金额</th>
-            <th className="sticky top-9 z-20 bg-[#0a1421] px-2 py-1 text-right">上年同月</th>
-            <th className="sticky top-9 z-20 bg-[#0a1421] px-2 py-1 text-right">增减额</th>
-            <th className="sticky top-9 z-20 bg-[#0a1421] px-2 py-1 text-right">同比%</th>
-            <th className="sticky top-9 z-20 border-l border-sky-900/60 bg-[#0a1421] px-2 py-1 text-right">上月金额</th>
-            <th className="sticky top-9 z-20 bg-[#0a1421] px-2 py-1 text-right">增减额</th>
-            <th className="sticky top-9 z-20 bg-[#0a1421] px-2 py-1 text-right">环比%</th>
+            {HEADS.map((h) => (
+              <th
+                key={h.key}
+                className={
+                  "whitespace-nowrap sticky top-9 z-20 bg-[var(--og-table-surface)] py-1 text-right " +
+                  (emptyKeys.has(h.key) ? EMPTY_COL_TH : "px-1.5") +
+                  (dividerKeys.has(h.key) ? " border-l border-zinc-800" : "")
+                }
+              >
+                {h.label}
+              </th>
+            ))}
           </tr>
         </thead>
         <tbody>
@@ -303,63 +457,12 @@ function ComparisonTableRows({
             onToggle={onToggle}
             maxes={maxes}
             deltaMaxes={deltaMaxes}
+            emptyKeys={emptyKeys}
           />
         </tbody>
       </table>
   );
 }
-
-function MonthlyTrend({ data }: { data: ProjectDetailPayload }) {
-  // 月度流水/利润由后端的 project-detail 直接取自「项目核算」sheet（与 3.3/3.4 同源）
-  const chartData = data.monthlyTrend.labels.map((label, i) => {
-    const profit = data.monthlyTrend.profit[i];
-    return {
-      name: label,
-      流水: data.monthlyTrend.flow[i] ?? null,
-      利润正: profit != null && profit >= 0 ? profit : null,
-      利润负: profit != null && profit < 0 ? profit : null,
-    };
-  });
-  return (
-    <ChartPanel title="项目月度趋势（4.1）" height="h-[360px]">
-      <ResponsiveContainer width="100%" height="100%">
-        <ComposedChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#27272a" vertical={false} />
-          <XAxis dataKey="name" tick={{ fill: "#a1a1aa", fontSize: 11 }} />
-          <YAxis
-            yAxisId="flow"
-            orientation="left"
-            tick={{ fill: "#a1a1aa", fontSize: 11 }}
-            tickFormatter={(v: number) => formatDecimal1(v)}
-          />
-          <YAxis
-            yAxisId="profit"
-            orientation="right"
-            tick={{ fill: "#a1a1aa", fontSize: 11 }}
-            tickFormatter={(v: number) => formatDecimal1(v)}
-          />
-          <Tooltip formatter={(v, name) => formatTooltip(v, String(name))} />
-          <Legend />
-          <ReferenceLine yAxisId="profit" y={0} stroke="#52525b" strokeDasharray="4 4" />
-          {/* 流水：折线 */}
-          <Line
-            yAxisId="flow"
-            type="monotone"
-            dataKey="流水"
-            stroke={FLOW_STROKE}
-            strokeWidth={2}
-            dot={{ fill: FLOW_STROKE, r: 3 }}
-            connectNulls={false}
-          />
-          {/* 利润：正蓝负红柱形 */}
-          <Bar yAxisId="profit" dataKey="利润正" fill={PROFIT_POS} barSize={22} radius={[3, 3, 0, 0]} />
-          <Bar yAxisId="profit" dataKey="利润负" fill={PROFIT_NEG} barSize={22} radius={[0, 0, 3, 3]} />
-        </ComposedChart>
-      </ResponsiveContainer>
-    </ChartPanel>
-  );
-}
-
 function MonthRows({
   rows,
   depth,
@@ -367,7 +470,8 @@ function MonthRows({
   expanded,
   onToggle,
   showTotal,
-  accentColor = "#ea580c",
+  emptyCols,
+  emptyTotal,
 }: {
   rows: MonthRow[];
   depth: number;
@@ -375,78 +479,80 @@ function MonthRows({
   expanded: Record<string, boolean>;
   onToggle: (key: string) => void;
   showTotal: boolean;
-  // 二级（展开后）文字色：收入类蓝、成本费用类橙，与 4.4 卡片图一致
-  accentColor?: string;
+  /** 整列无数字的月份列（按全部行判断） */
+  emptyCols: boolean[];
+  emptyTotal: boolean;
 }) {
   const isChild = depth > 0;
-  // 展开后的下级文字：二级用所属分类色，三级用浅灰
+  // 展开后的下级文字：统一中性正文色（无强调色）
   const depthCls =
     depth === 0
       ? "font-medium text-zinc-100"
       : depth === 1
-        ? "bg-white/[0.04] text-[13px]"
-        : "bg-white/[0.08] text-xs text-zinc-200";
+        ? "text-[13px] text-zinc-200"
+        : "text-xs text-zinc-300";
   return (
     <>
-      {rows.map((row) => {
+      {rows.map((row, rowIdx) => {
         const key = `${path}/${row.name}`;
         const hasChildren = !!row.children?.length;
         const open = !!expanded[key];
         // 顶层分隔线：主营收入、人数、项目利润上方
         const sepTop =
           !isChild && (row.name === "项目利润" || row.name === "人数" || row.name === "主营收入")
-            ? " border-t border-sky-700/70"
+            ? " border-t border-zinc-700"
             : "";
         // 项目利润行固定在底部（sticky 加在单元格上）
         const cellPin =
-          !isChild && row.name === "项目利润" ? " sticky bottom-0 z-10 bg-[#0a1421]" : "";
+          !isChild && row.name === "项目利润" ? " sticky bottom-0 z-10 bg-[var(--og-table-surface)]" : "";
         return (
           <Fragment key={key}>
             <tr
-              className={`${depthCls}${sepTop}`}
-              style={depth === 1 ? { color: accentColor } : undefined}
+              className={`${depthCls}${sepTop}${childRowCls(isChild, rowIdx)}${hasChildren ? EXPANDABLE_TR : ROW_HOVER}`}
+              onClick={hasChildren ? () => onToggle(key) : undefined}
             >
               <td
-                className={`relative border-r border-sky-900/60 px-2 py-1.5${cellPin}`}
+                className={`relative w-[1%] whitespace-nowrap border-r border-zinc-800 px-2 py-1.5${cellPin}`}
                 style={{ paddingLeft: 8 + depth * 16 }}
               >
-                {depth >= 1 && (
-                  <span
-                    className="absolute inset-y-0 w-px"
-                    style={{
-                      left: 16 + (depth - 1) * 16,
-                      background: depth >= 2 ? "rgba(125,211,252,0.25)" : "rgba(125,211,252,0.4)",
-                    }}
-                  />
-                )}
                 {hasChildren ? (
-                  <button
-                    onClick={() => onToggle(key)}
-                    className={
-                      depth === 0
-                        ? "text-zinc-200 hover:text-white"
-                        : depth === 1
-                          ? "hover:text-white"
-                          : "text-zinc-100 hover:text-white"
-                    }
-                  >
-                    {depth === 0 ? (open ? "▾ " : "▸ ") : open ? "▽ " : "▷ "}{row.name}
-                  </button>
+                  <>
+                    <ExpandChevron open={open} depth={depth} />
+                    {/* 整行 onClick（鼠标/触屏）；按钮负责键盘（Enter/Space 的 click 会冒泡到 tr）与 aria-expanded */}
+                    <button
+                      type="button"
+                      aria-expanded={open}
+                      className={EXPAND_BTN + (depth === 0 ? " text-zinc-200 hover:text-white" : " hover:text-white")}
+                    >
+                      {row.name}
+                    </button>
+                  </>
                 ) : (
                   <span>{row.name}</span>
                 )}
               </td>
-              {row.data.map((v, i) => (
-                <td key={i} className={`px-2 py-1.5 text-right${cellPin}`}>
-                  {fmtCell(v, row)}
-                </td>
-              ))}
-              {showTotal && (
-                <td className={`border-l border-sky-900/60 px-2 py-1.5 text-right${cellPin}`}>
-                  {row.total == null ? "—" : formatDecimal1(row.total)}
-                </td>
+              {row.data.map((v, i) =>
+                emptyCols[i] ? (
+                  <td key={i} className={`${EMPTY_COL_TD} py-1.5 text-right${cellPin}`}>—</td>
+                ) : (
+                  <td key={i} className={`px-1.5 py-1.5 text-right${cellPin}`}>
+                    <FitText watch={fmtCell(v, row)} className="text-right">
+                      {fmtCell(v, row)}
+                    </FitText>
+                  </td>
+                ),
               )}
-              <td className={`px-2 py-1.5${cellPin}`}>
+              {showTotal &&
+                (emptyTotal ? (
+                  <td className={`border-l border-zinc-800 ${EMPTY_COL_TD} py-1.5 text-right${cellPin}`}>—</td>
+                ) : (
+                  <td className={`border-l border-zinc-800 px-1.5 py-1.5 text-right${cellPin}`}>
+                    <FitText watch={row.total == null ? "—" : formatDecimal1(row.total)} className="text-right">
+                      {row.total == null ? "—" : formatDecimal1(row.total)}
+                    </FitText>
+                  </td>
+                ))}
+              <td className={`px-1 py-1.5${cellPin}`}>
                 <div className="flex justify-center">
                   <Sparkline values={row.data} />
                 </div>
@@ -460,7 +566,8 @@ function MonthRows({
                 expanded={expanded}
                 onToggle={onToggle}
                 showTotal={showTotal}
-                accentColor={row.name.includes("收入") ? FLOW_STROKE : "#ea580c"}
+                emptyCols={emptyCols}
+                emptyTotal={emptyTotal}
               />
             )}
           </Fragment>
@@ -476,35 +583,65 @@ function MonthTable({
   rows,
   showTotal = false,
   defaultExpandTop = false,
+  embedded = false,
 }: {
   title: string;
   labels: string[];
   rows: MonthRow[];
   showTotal?: boolean;
   defaultExpandTop?: boolean;
+  /** 嵌在右侧文件夹面板内时去掉外框，避免双边 */
+  embedded?: boolean;
 }) {
-  // 4.3 默认展开一级分组（固定支出 / 变动支出），二级明细保持折叠
-  const [expanded, setExpanded] = useState<Record<string, boolean>>(() =>
-    defaultExpandTop ? Object.fromEntries(rows.map((r) => [`/${r.name}`, true])) : {},
-  );
+  // 默认展开：「营业成本」（可点开提示）；固定/变动费用表额外展开全部一级分组（固定支出 / 变动支出）
+  const [expanded, setExpanded] = useState<Record<string, boolean>>(() => initialExpanded(rows, defaultExpandTop, OPEN_NAMES_MONTH));
   const onToggle = (key: string) => setExpanded((e) => ({ ...e, [key]: !e[key] }));
+  // 空列：整列（含折叠子行）都没有数字 → 收窄；按全部行判断，展开/收起不跳动
+  const colHasNum = labels.map(() => false);
+  let totalHasNum = false;
+  const scanMonth = (list: MonthRow[]) => {
+    for (const r of list) {
+      r.data.forEach((v, i) => {
+        if (hasNum(v)) colHasNum[i] = true;
+      });
+      if (hasNum(r.total)) totalHasNum = true;
+      if (r.children?.length) scanMonth(r.children);
+    }
+  };
+  scanMonth(rows);
+  const emptyCols = colHasNum.map((h) => !h);
+  const emptyTotal = !totalHasNum;
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-sky-900/40 bg-gradient-to-br from-[#0a1421] to-[#0d1b2c]">
+    <div
+      className={
+        "flex h-full min-h-0 flex-col " +
+        (embedded ? "min-w-0 overflow-hidden" : BUSINESS_PANEL.card)
+      }
+    >
       <div className="shrink-0 px-5 pb-2 pt-4">
-        <h3 className="text-sm font-bold" style={{ color: "#67e8f9" }}>{title}</h3>
+        <h3 className={BUSINESS_PANEL.title}>{title}</h3>
       </div>
-      <div className="proj-list-scroll proj-scroll-thin min-h-0 flex-1 overflow-auto px-4">
+      <OgScrollArea className="min-h-0 flex-1" contentClassName="px-4" overflow="y">
         <table className="w-full text-sm tabular-nums">
-          <thead style={{ color: "#67e8f9" }}>
+          <thead className="text-zinc-300">
             <tr className="text-xs font-medium">
-              <th className="sticky top-0 z-20 border-r border-sky-900/60 bg-[#0a1421] px-2 py-2 text-left">科目</th>
-              {labels.map((l) => (
-                <th key={l} className="sticky top-0 z-20 bg-[#0a1421] px-2 py-2 text-right text-xs font-semibold">{l}</th>
+              <RowHeadTh rows={rows} childCls={["text-[13px]", "text-xs"]} />
+              {labels.map((l, i) => (
+                <th
+                  key={l}
+                  className={`whitespace-nowrap sticky top-0 z-20 bg-[var(--og-table-surface)] py-2 text-right text-xs font-semibold ${emptyCols[i] ? EMPTY_COL_TH : "px-1.5"}`}
+                >
+                  {l}
+                </th>
               ))}
               {showTotal && (
-                <th className="sticky top-0 z-20 border-l border-sky-900/60 bg-[#0a1421] px-2 py-2 text-right text-xs font-semibold">本年累计</th>
+                <th
+                  className={`whitespace-nowrap sticky top-0 z-20 border-l border-zinc-800 bg-[var(--og-table-surface)] py-2 text-right text-xs font-semibold ${emptyTotal ? EMPTY_COL_TH : "px-1.5"}`}
+                >
+                  本年累计
+                </th>
               )}
-              <th className="sticky top-0 z-20 bg-[#0a1421] px-2 py-2 text-center text-xs font-semibold">趋势</th>
+              <th className="whitespace-nowrap sticky top-0 z-20 bg-[var(--og-table-surface)] px-1 py-2 text-center text-xs font-semibold">趋势</th>
             </tr>
           </thead>
           <tbody>
@@ -515,10 +652,12 @@ function MonthTable({
               expanded={expanded}
               onToggle={onToggle}
               showTotal={showTotal}
+              emptyCols={emptyCols}
+              emptyTotal={emptyTotal}
             />
           </tbody>
         </table>
-      </div>
+      </OgScrollArea>
     </div>
   );
 }
@@ -543,7 +682,7 @@ function Sparkline({ values }: { values: (number | null)[] }) {
   const d = pts
     .map((v, i) => `${i === 0 ? "M" : "L"}${(i * step).toFixed(1)},${(h - ((v - min) / span) * h).toFixed(1)}`)
     .join(" ");
-  const LINE_COLOR = "#a1a1aa"; // 折线用 1.2 的灰色；圆点用 4.1 折线的蓝色
+  const LINE_COLOR = CHART_CHROME.sparkLine; // 折线用 1.2 的灰色；圆点用 4.1 折线的蓝色
   const maxIdx = pts.indexOf(max);
   const minIdx = pts.indexOf(min);
   const pointY = (v: number) => h - ((v - min) / span) * h;
@@ -576,6 +715,8 @@ function ComparisonRows({
   onToggle,
   maxes,
   deltaMaxes,
+  emptyKeys,
+  hidden = false,
 }: {
   rows: ComparisonRow[];
   depth: number;
@@ -584,61 +725,61 @@ function ComparisonRows({
   onToggle: (key: string) => void;
   maxes: Record<AmountKey, number>;
   deltaMaxes: Record<string, number>;
+  /** 整列无数字的列（按全部行判断） */
+  emptyKeys: Set<string>;
+  /** 折叠子行：visibility:collapse —— 行不占高但仍参与列宽计算，展开/收起列宽不跳动 */
+  hidden?: boolean;
 }) {
-  // 11 列：0 cum, 1 lastCum, 2 cumDelta, 3 cumYoy, 4 cur, 5 last, 6 curDelta, 7 curYoy, 8 prev, 9 momDelta, 10 momRate
-  const COLUMNS: { key: string; get: (r: ComparisonRow) => number | null; divider: boolean }[] = [
-    { key: "cum", get: (r) => r.cum, divider: false },
-    { key: "lastCum", get: (r) => r.lastCum, divider: false },
-    { key: "cumDelta", get: (r) => r.cumDelta, divider: false },
-    { key: "cumYoy", get: (r) => r.cumYoy, divider: false },
-    { key: "cur", get: (r) => r.cur, divider: true },        // 当月 组起始
-    { key: "last", get: (r) => r.last, divider: false },
-    { key: "curDelta", get: (r) => r.curDelta, divider: false },
-    { key: "curYoy", get: (r) => r.curYoy, divider: false },
-    { key: "prev", get: (r) => r.prev, divider: true },      // 上月环比 组起始
-    { key: "momDelta", get: (r) => r.momDelta, divider: false },
-    { key: "momRate", get: (r) => r.momRate, divider: false },
-  ];
   const isAmountCol = (k: string) => (AMOUNT_KEYS as string[]).includes(k);
   const isChild = depth > 0;
 
   return (
     <>
-      {rows.map((row) => {
+      {rows.map((row, rowIdx) => {
         const rowKey = `${path}/${row.name}`;
         const hasChildren = !!row.children?.length;
         const open = !!expanded[rowKey];
         // 顶层分隔线：主营收入、人数、项目利润上方
         const sepTop =
           !isChild && (row.name === "项目利润" || row.name === "人数" || row.name === "主营收入")
-            ? " border-t border-sky-700/70"
+            ? " border-t border-zinc-700"
             : "";
         // 项目利润行固定在底部（sticky 加在单元格上，tr 上不生效）
         const cellPin =
-          !isChild && row.name === "项目利润" ? " sticky bottom-0 z-10 bg-[#0a1421]" : "";
+          !isChild && row.name === "项目利润" ? " sticky bottom-0 z-10 bg-[var(--og-table-surface)]" : "";
         return (
           <Fragment key={rowKey}>
             <tr
               className={`${
-                isChild ? "bg-[#a1a1aa]/10 text-xs text-white" : "font-medium text-zinc-100"
-              }${sepTop}`}
+                isChild ? (depth === 1 ? "text-xs text-zinc-200" : "text-xs text-zinc-300") : "font-medium text-zinc-100"
+              }${sepTop}${childRowCls(isChild, rowIdx)}${hasChildren ? EXPANDABLE_TR : ROW_HOVER}`}
+              onClick={hasChildren ? () => onToggle(rowKey) : undefined}
+              style={hidden ? { visibility: "collapse" } : undefined}
+              aria-hidden={hidden || undefined}
             >
-              <td className={`border-r border-sky-900/60 px-2 py-1.5${cellPin}`} style={{ paddingLeft: 8 + depth * 16 }}>
+              <td className={`relative w-[1%] whitespace-nowrap border-r border-zinc-800 px-2 py-1.5${cellPin}`} style={{ paddingLeft: 8 + depth * 16 }}>
                 {hasChildren ? (
-                  <button
-                    onClick={() => onToggle(rowKey)}
-                    className={isChild ? "text-white" : "text-zinc-200 hover:text-white"}
-                  >
-                    {open ? "▾ " : "▸ "}{row.name}
-                  </button>
+                  <>
+                    <ExpandChevron open={open} depth={depth} />
+                    {/* 整行 onClick（鼠标/触屏）；按钮负责键盘（Enter/Space 的 click 会冒泡到 tr）与 aria-expanded */}
+                    <button
+                      type="button"
+                      aria-expanded={open}
+                      className={EXPAND_BTN + (isChild ? " hover:text-white" : " text-zinc-200 hover:text-white")}
+                    >
+                      {row.name}
+                    </button>
+                  </>
                 ) : (
-                  <span className={isChild ? "text-white" : ""}>{row.name}</span>
+                  <span>{row.name}</span>
                 )}
               </td>
-              {COLUMNS.map(({ key, get, divider }) => {
+              {COMPARISON_COLUMNS.map(({ key, get, divider }) => {
                 const v = get(row);
-                let cls = `px-2 py-1.5 text-right${cellPin}`;
-                if (divider) cls += " border-l border-sky-900/60";
+                const empty = emptyKeys.has(key);
+                let cls = `${empty ? EMPTY_COL_TD : "px-1.5"} py-1.5 text-right${cellPin}`;
+                if (divider) cls += " border-l border-zinc-800";
+                if (empty) return <td key={key} className={cls}>—</td>;
                 if (v == null) return <td key={key} className={cls}>—</td>;
 
                 // 金额列：数据条（长度按全表最大值）
@@ -647,12 +788,17 @@ function ComparisonRows({
                   const pct = max > 0 ? Math.min(100, (Math.abs(v) / max) * 100) : 0;
                   return (
                     <td key={key} className={cls}>
-                      <div className="relative ml-auto flex h-4 w-full max-w-[84px] items-center justify-end">
-                        <div
-                          className="absolute left-0 top-1/2 h-[10px] -translate-y-1/2 rounded-sm"
-                          style={{ width: `${pct}%`, background: v >= 0 ? "#10b981" : "#f87171", opacity: 0.55 }}
-                        />
-                        <span className="relative tabular-nums">{fmtCell(v, row)}</span>
+                      <div className="relative flex h-4 w-full items-center justify-end">
+                        {/* 数据条区：右对齐、最宽 84px（与改前一致）；数字另占整格宽度用于自适应字号 */}
+                        <div className="absolute inset-y-0 right-0 w-full max-w-[84px]">
+                          <div
+                            className="absolute left-0 top-1/2 h-[10px] -translate-y-1/2 rounded-sm"
+                            style={{ width: `${pct}%`, background: v >= 0 ? BUSINESS_CHART_COLORS.current : BUSINESS_SERIES_EXTRA.orange, opacity: 0.55 }}
+                          />
+                        </div>
+                        <FitText watch={fmtCell(v, row)} className="relative flex-1 tabular-nums text-right">
+                          {fmtCell(v, row)}
+                        </FitText>
                       </div>
                     </td>
                   );
@@ -664,36 +810,44 @@ function ComparisonRows({
                   const half = max > 0 ? Math.min(50, (Math.abs(v) / max) * 50) : 0;
                   return (
                     <td key={key} className={cls}>
-                      <div className="relative ml-auto flex h-4 w-full max-w-[84px] items-center justify-end">
-                        <span className="absolute inset-y-0 left-1/2 w-px bg-white/15" />
-                        <div
-                          className="absolute top-1/2 h-[10px] -translate-y-1/2 rounded-sm"
-                          style={{
-                            left: v >= 0 ? "50%" : `${50 - half}%`,
-                            width: `${half}%`,
-                            background: v >= 0 ? "#10b981" : "#f87171",
-                            opacity: 0.55,
-                          }}
-                        />
-                        <span className="relative tabular-nums text-white">{fmtCell(v, row)}</span>
+                      <div className="relative flex h-4 w-full items-center justify-end">
+                        <div className="absolute inset-y-0 right-0 w-full max-w-[84px]">
+                          <span className="absolute inset-y-0 left-1/2 w-px bg-[color:var(--og-chart-zero-line)]" />
+                          <div
+                            className="absolute top-1/2 h-[10px] -translate-y-1/2 rounded-sm"
+                            style={{
+                              left: v >= 0 ? "50%" : `${50 - half}%`,
+                              width: `${half}%`,
+                              background: v >= 0 ? BUSINESS_CHART_COLORS.current : BUSINESS_SERIES_EXTRA.orange,
+                              opacity: 0.55,
+                            }}
+                          />
+                        </div>
+                        <FitText watch={fmtCell(v, row)} className="relative flex-1 tabular-nums text-right">
+                          {fmtCell(v, row)}
+                        </FitText>
                       </div>
                     </td>
                   );
                 }
 
-                // 同比% / 环比%：绿↑ / 红↓ 前缀 + 白色数值
+                // 同比% / 环比%：蓝↑ / 红↓ 前缀 + 白色数值（BUSINESS_TREND_COLORS）
                 return (
                   <td key={key} className={cls}>
-                    <span className="inline-flex items-center gap-0.5 tabular-nums text-white">
-                      {v > 0 && <span className="text-emerald-400">↑</span>}
-                      {v < 0 && <span className="text-red-400">↓</span>}
+                    <FitText watch={`${v > 0 ? "↑" : v < 0 ? "↓" : ""}${fmtPct(v)}`} className="tabular-nums text-right">
+                      {v > 0 && (
+                        <span className="mr-0.5" style={{ color: BUSINESS_TREND_COLORS.up }}>↑</span>
+                      )}
+                      {v < 0 && (
+                        <span className="mr-0.5" style={{ color: BUSINESS_TREND_COLORS.down }}>↓</span>
+                      )}
                       {fmtPct(v)}
-                    </span>
+                    </FitText>
                   </td>
                 );
               })}
             </tr>
-            {hasChildren && open && (
+            {hasChildren && (
               <ComparisonRows
                 rows={row.children!}
                 depth={depth + 1}
@@ -702,6 +856,8 @@ function ComparisonRows({
                 onToggle={onToggle}
                 maxes={maxes}
                 deltaMaxes={deltaMaxes}
+                emptyKeys={emptyKeys}
+                hidden={hidden || !open}
               />
             )}
           </Fragment>
@@ -715,18 +871,178 @@ function fmtAmount(v: number): string {
   return v.toLocaleString("zh-CN", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 }
 
-function RatioCard({ label, value, color }: { label: string; value: number | null; color: string }) {
+function signedAmount(v: number): string {
+  return `${v > 0 ? "+" : v < 0 ? "−" : ""}${fmtAmount(Math.abs(v))}`;
+}
+
+function signedPct(v: number): string {
+  return `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)}%`;
+}
+
+function MetricYoyArrow({ tone }: { tone: "pos" | "neg" }) {
+  const Icon = tone === "pos" ? TrendingUp : TrendingDown;
+  const color = tone === "pos" ? BUSINESS_TREND_COLORS.up : BUSINESS_TREND_COLORS.down;
+  return <Icon className="h-3 w-3 shrink-0" style={{ color }} />;
+}
+
+/**
+ * 左栏单指标：数据在上（LeftBand 层级：hero 主数 + 副指标/涨跌），扁趋势图贴底。
+ * 多卡外层合成一块；卡间不画横隔线（趋势图自身起隔断），数据与图之间无隔线。
+ */
+function MetricBand({
+  title,
+  total,
+  lastCum,
+  delta,
+  lastYoy,
+  chartData,
+  stroke,
+}: {
+  title: string;
+  total: number;
+  lastCum: number | null;
+  delta: number | null;
+  lastYoy: number | null;
+  chartData: { name: string; v: number | null }[];
+  stroke: string;
+}) {
+  const deltaTone = delta == null ? undefined : delta >= 0 ? "pos" : "neg";
+  const yoyTone = lastYoy == null ? undefined : lastYoy >= 0 ? "pos" : "neg";
+
   return (
-    <div className="relative flex min-h-[110px] flex-1 flex-col overflow-hidden rounded-xl border border-sky-900/40 bg-gradient-to-br from-[#0a1421] to-[#0d1b2c] p-2 pr-3 pb-3">
-      <p className="relative z-10 text-sm font-bold text-cyan-300">{label}</p>
-      <div className="relative z-10 flex flex-1 items-center justify-center">
-        <p
-          className="text-center text-2xl font-bold tabular-nums leading-none"
-          style={{ color }}
-        >
-          {value == null ? "—" : `${value.toFixed(1)}%`}
-        </p>
+    <div className="@container flex h-full min-h-0 min-w-0 flex-col overflow-hidden px-[var(--og-space-3)] py-[var(--og-space-2)]">
+      {/* 标题：固定卡片顶部，不参与下对齐 */}
+      <p className={`shrink-0 truncate ${OG_FLUID_TEXT.body} font-medium tracking-wide text-zinc-400`}>
+        {title}
+      </p>
+      {/* 主数据区（hero + 副指标）：grow 占满标题与趋势容器之间的剩余空间，内容在其内垂直居中（justify-center）；shrink-0 保内容不被裁 */}
+      <div className="mt-[var(--og-space-1)] flex min-h-0 min-w-0 shrink-0 grow basis-auto flex-col justify-center overflow-hidden">
+        {/* 数字 flex-1 可缩；「万元」shrink-0 行末右齐（对齐 LeftBandHero） */}
+        <div className="flex min-w-0 w-full items-baseline overflow-hidden">
+          <p
+            className={
+              "flex min-w-0 w-full items-baseline font-bold leading-none tracking-tight text-zinc-50 " +
+              "text-[length:clamp(1.15rem,min(var(--og-text-hero-flow),14cqw),2.25rem)]"
+            }
+          >
+            <span className="min-w-0 flex-1 truncate tabular-nums">{fmtAmount(total)}</span>
+            <span
+              className={`shrink-0 pl-[var(--og-space-2)] ${OG_FLUID_TEXT.caption} font-medium leading-none text-zinc-500`}
+            >
+              万元
+            </span>
+          </p>
+        </div>
+        {/* 副指标：上年同期 | 增减 | 同比（字号/色对齐 LeftBandMetricCell） */}
+        <div className="mt-[var(--og-space-2)] grid min-w-0 grid-cols-3 gap-x-[var(--og-space-2)]">
+          <div className="min-w-0 text-left">
+            <p className={`truncate ${OG_FLUID_TEXT.caption} font-medium tracking-wide text-zinc-500`}>
+              上年同期
+            </p>
+            <p
+              className={`mt-0.5 truncate tabular-nums ${OG_FLUID_TEXT.tab} font-semibold text-zinc-500`}
+            >
+              {lastCum == null ? "—" : fmtAmount(lastCum)}
+            </p>
+          </div>
+          <div className="min-w-0 text-center">
+            <p className={`truncate ${OG_FLUID_TEXT.caption} font-medium tracking-wide text-zinc-500`}>
+              同比增减
+            </p>
+            <p
+              className={`mt-0.5 flex min-w-0 items-center justify-center gap-0.5 truncate tabular-nums ${OG_FLUID_TEXT.tab} font-semibold`}
+              style={
+                deltaTone
+                  ? {
+                      color:
+                        deltaTone === "pos" ? BUSINESS_TREND_COLORS.up : BUSINESS_TREND_COLORS.down,
+                    }
+                  : { color: "#71717a" }
+              }
+            >
+              {deltaTone ? <MetricYoyArrow tone={deltaTone} /> : null}
+              <span className="min-w-0 truncate">{delta == null ? "—" : signedAmount(delta)}</span>
+            </p>
+          </div>
+          <div className="min-w-0 text-right">
+            <p className={`truncate ${OG_FLUID_TEXT.caption} font-medium tracking-wide text-zinc-500`}>
+              同比增减率
+            </p>
+            <p
+              className={`mt-0.5 flex min-w-0 items-center justify-end gap-0.5 truncate tabular-nums ${OG_FLUID_TEXT.tab} font-semibold`}
+              style={
+                yoyTone
+                  ? {
+                      color:
+                        yoyTone === "pos" ? BUSINESS_TREND_COLORS.up : BUSINESS_TREND_COLORS.down,
+                    }
+                  : { color: "#71717a" }
+              }
+            >
+              {yoyTone ? <MetricYoyArrow tone={yoyTone} /> : null}
+              <span className="min-w-0 truncate">{lastYoy == null ? "—" : signedPct(lastYoy)}</span>
+            </p>
+          </div>
+        </div>
       </div>
+
+      {/* 下：趋势容器恢复自然高度 3.1rem，无内边距；图表 100% 填满，Y 域取 dataMin..dataMax，曲线纵向充满 */}
+      <div className="relative h-[3.1rem] min-h-0 w-full shrink-0 overflow-hidden">
+        <ResponsiveContainer width="100%" height="100%">
+          <AreaChart data={chartData} margin={{ top: 2, right: 2, bottom: 1, left: 2 }}>
+            <YAxis hide width={0} domain={["dataMin", "dataMax"]} />
+            <XAxis
+              dataKey="name"
+              tick={false}
+              tickLine={false}
+              axisLine={{ stroke: CHART_CHROME.axisLineSoft }}
+              height={1}
+            />
+            <Area
+              type="monotone"
+              dataKey="v"
+              stroke={stroke}
+              strokeWidth={1.5}
+              fill={stroke}
+              fillOpacity={0.22}
+              baseValue="dataMin"
+              connectNulls={false}
+              isAnimationActive={false}
+            />
+          </AreaChart>
+        </ResponsiveContainer>
+      </div>
+    </div>
+  );
+}
+
+function RatioBandCell({
+  label,
+  value,
+  align = "left",
+}: {
+  label: string;
+  value: number | null;
+  align?: "left" | "right";
+}) {
+  return (
+    <div
+      className={
+        "flex min-h-0 min-w-0 flex-col justify-center overflow-visible px-[var(--og-space-3)] py-[var(--og-space-2)] " +
+        (align === "right" ? "text-right" : "text-left")
+      }
+    >
+      <p className={`truncate ${OG_FLUID_TEXT.body} font-medium tracking-wide text-zinc-400`}>
+        {label}
+      </p>
+      <p
+        className={
+          "mt-[var(--og-space-1)] overflow-visible font-bold leading-tight tracking-tight tabular-nums text-zinc-50 " +
+          "text-[length:clamp(1.05rem,min(var(--og-text-hero),12cqw),1.75rem)]"
+        }
+      >
+        {value == null ? "—" : `${value.toFixed(1)}%`}
+      </p>
     </div>
   );
 }
@@ -751,14 +1067,18 @@ function MetricAreaCards({ data, kpiRate }: { data: ProjectDetailPayload; kpiRat
   const profitMargin = totalIncome ? (totalOf("项目利润") / totalIncome) * 100 : null;
 
   const cards = [
-    // 收入：2.1 收入色；成本费用：2.1 增加色；项目利润：3.3 琥珀色
+    // 收入 / 项目利润：站点蓝；成本费用：瀑布亏损橙 WF_DECREASE
     { title: "收入", key: "主营收入", values: rowMap.get("主营收入") ?? [], color: FLOW_STROKE },
-    { title: "成本费用", key: "成本费用", values: costValues, color: "#ea580c" },
-    { title: "项目利润", key: "项目利润", values: rowMap.get("项目利润") ?? [], color: "#f59e0b" },
+    { title: "成本费用", key: "成本费用", values: costValues, color: COST_STROKE },
+    { title: "项目利润", key: "项目利润", values: rowMap.get("项目利润") ?? [], color: FLOW_STROKE },
   ];
 
   return (
-    <>
+    /* 多卡视觉合成一块：单边框；卡间无横隔线（趋势图隔断）
+     * 行高：上三均分，最下利润率/KPI 适当更矮（内容更少） */
+    <div
+      className={`grid h-full min-h-0 min-w-0 grid-rows-[1.1fr_1.1fr_1.1fr_0.75fr] ${BUSINESS_PANEL.card}`}
+    >
       {cards.map(({ title, key, values, color }) => {
         const total = values.reduce<number>((acc, v) => acc + (v ?? 0), 0);
         const cmp = key === "成本费用" ? data.costComparison : cmpMap.get(key);
@@ -766,102 +1086,311 @@ function MetricAreaCards({ data, kpiRate }: { data: ProjectDetailPayload; kpiRat
         const lastYoy = cmp?.cumYoy ?? null;
         // 增减额 = 本年累计 − 上年同期
         const delta = lastCum == null ? null : total - lastCum;
-        const stroke = color;
         const chartData = values.map((v, i) => ({ name: labels[i], v }));
         return (
-          <div
+          <MetricBand
             key={title}
-            className="relative flex min-h-[110px] flex-1 flex-col overflow-hidden rounded-xl border border-sky-900/40 bg-gradient-to-br from-[#0a1421] to-[#0d1b2c] p-2 pr-3 pb-3"
-          >
-            <p className="relative z-10 text-sm font-bold text-cyan-300">{title}</p>
-            <div className="pointer-events-none absolute inset-0 opacity-[0.4]">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={chartData} margin={{ top: 28, right: 0, bottom: 0, left: 0 }}>
-                  <Area
-                    type="monotone"
-                    dataKey="v"
-                    stroke={stroke}
-                    strokeWidth={1.5}
-                    fill={stroke}
-                    fillOpacity={0.85}
-                    connectNulls={false}
-                    isAnimationActive={false}
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-            <div className="relative z-10 flex flex-1 flex-col items-center justify-center">
-              <p className="text-3xl font-bold tabular-nums leading-none tracking-tight text-zinc-100">
-                {fmtAmount(total)}
-              </p>
-              <p className="mt-2 text-[12px] text-zinc-100">
-                上年同期：
-                <span className="tabular-nums">
-                  {lastCum == null ? "—" : fmtAmount(lastCum)}
-                </span>
-              </p>
-              {/* 下一行：增减额 + 同比幅度（不显示“比例”文字） */}
-              <p className="mt-1 flex items-center gap-1 text-[12px] text-zinc-100">
-                <span>增减：</span>
-                <span
-                  className={`tabular-nums ${
-                    delta == null
-                      ? "text-zinc-100"
-                      : delta >= 0
-                        ? "text-emerald-500"
-                        : "text-red-500"
-                  }`}
-                >
-                  {delta == null
-                    ? "—"
-                    : `${delta > 0 ? "+" : delta < 0 ? "−" : ""}${fmtAmount(Math.abs(delta))}`}
-                </span>
-                <span
-                  className={`ml-1 flex items-center gap-0.5 ${
-                    lastYoy == null
-                      ? "text-zinc-100"
-                      : lastYoy >= 0
-                        ? "text-emerald-500"
-                        : "text-red-500"
-                  }`}
-                >
-                  {lastYoy != null &&
-                    (lastYoy >= 0 ? (
-                      <TrendingUp className="h-3 w-3" />
-                    ) : (
-                      <TrendingDown className="h-3 w-3" />
-                    ))}
-                  <span className="tabular-nums">
-                    {lastYoy == null
-                      ? "—"
-                      : `${lastYoy > 0 ? "+" : lastYoy < 0 ? "−" : ""}${Math.abs(lastYoy).toFixed(1)}%`}
-                  </span>
-                </span>
-              </p>
-            </div>
-          </div>
+            title={title}
+            total={total}
+            lastCum={lastCum}
+            delta={delta}
+            lastYoy={lastYoy}
+            chartData={chartData}
+            stroke={color}
+          />
         );
       })}
-      <div className="grid flex-1 grid-cols-2 gap-3">
-        <RatioCard
-          label="利润率"
-          value={profitMargin}
-          color="#f59e0b"
-        />
-        <RatioCard label="KPI达成率" value={kpiRate} color="#10b981" />
+      {/* 最下行更矮；min-h 保比率数字不挤爆 */}
+      <div className="@container grid min-h-[4.25rem] min-w-0 grid-cols-2 overflow-hidden">
+        <RatioBandCell label="利润率" value={profitMargin} align="left" />
+        <RatioBandCell label="KPI达成率" value={kpiRate} align="right" />
       </div>
-    </>
+    </div>
   );
 }
 
-const GUISHU_TABS = ["端游老IP", "手游老IP", "手游新项目", "自研项目"];
+/**
+ * 左列项目标签：竖写收起 ↔ 同列横写展开（唯一模式）。
+ * 字号/字色对齐 BUSINESS_TAB（OG_FLUID_TEXT.body）；底轨改到左侧：
+ * 竖灰轨 border-l 贯通内容区顶，选中 2px 蓝条 left 叠在轨上（同顶栏 ::after 贴 border-b）。
+ * 禁止在滚动内容区加 pl/py 把按钮（及蓝条）从轨缘推开；文案内边距写在按钮上。
+ * 展开锚定基 = 当前 selected 竖签（hover 仅触发展开，不对齐 hover 项）；无选中时退回 hover。
+ * 横展用一份扁平列表；layout / 双 rAF / width transitionend 再对齐 viewport top。
+ * 收起：未改选用进入时「原选中」竖轨锚点；点选用点击瞬间位置。
+ */
+function ProjectTagColumn({
+  projects,
+  selectedProject,
+  onSelectProject,
+}: {
+  projects: { name: string; guishu: string }[];
+  selectedProject: string | null;
+  onSelectProject: (name: string | null) => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const expandedRef = useRef(false);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  /** 扁平列表：name → button */
+  const itemRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  /** 展开/收起前记录的目标 viewport top；layout 后调 scroll 对齐 */
+  const anchorTopRef = useRef<number | null>(null);
+  const anchorNameRef = useRef<string | null>(null);
+  /** 进入横轨时记下的「原选中」竖轨锚点；未改选离开时用来恢复 */
+  const enterRestoreTopRef = useRef<number | null>(null);
+  const enterRestoreNameRef = useRef<string | null>(null);
+  /** 本次展开期间是否已 pointerdown/click 改选 */
+  const didSelectRef = useRef(false);
+  /** 过渡结束后再对齐一次（width / writing-mode / 行高变化后校正） */
+  const pendingAlignRef = useRef(false);
+  /** 短延迟避免按钮间隙误触 mouseleave 立刻收起 */
+  const leaveTimerRef = useRef<number | null>(null);
 
-// 右侧面板切页：4.1 / 4.2 / 4.3（左侧固定不动，底部轮播圆点切换）
-const RIGHT_TABS: { key: "trend" | "acc" | "fv"; label: string }[] = [
-  { key: "trend", label: "趋势 · 对比分析" },
-  { key: "acc", label: "月度核算表1" },
-  { key: "fv", label: "固定/变动费用" },
-];
+  const setItemRef = (name: string, el: HTMLButtonElement | null) => {
+    if (el) itemRefs.current.set(name, el);
+    else itemRefs.current.delete(name);
+  };
+
+  const getItemEl = useCallback(
+    (name: string): HTMLButtonElement | null => itemRefs.current.get(name) ?? null,
+    [],
+  );
+
+  const captureAnchor = (name: string | null) => {
+    if (!name) {
+      anchorTopRef.current = null;
+      anchorNameRef.current = null;
+      return;
+    }
+    const el = getItemEl(name);
+    if (!el) {
+      anchorTopRef.current = null;
+      anchorNameRef.current = null;
+      return;
+    }
+    anchorTopRef.current = el.getBoundingClientRect().top;
+    anchorNameRef.current = name;
+  };
+
+  /** 清除触顶/触底时无法用 scroll 消掉的视觉补偿 */
+  const clearAlignCompensate = useCallback(() => {
+    const scroller = scrollRef.current;
+    if (!scroller) return;
+    scroller.style.paddingTop = "";
+    scroller.style.marginTop = "";
+  }, []);
+
+  /**
+   * 将同名项 top 拉回锚点；目标误差 <1px。
+   * 先 scrollTop；若触顶/触底仍有残差，再用 paddingTop（下推）或 marginTop（上拉）补偿。
+   * （扁平单列表无循环段时，顶部附近展开常会触顶。）
+   */
+  const applyAnchor = useCallback((clearAfter = false) => {
+    const targetTop = anchorTopRef.current;
+    const name = anchorNameRef.current;
+    if (targetTop == null || !name) return false;
+    const scroller = scrollRef.current;
+    if (!scroller) return false;
+    const el = getItemEl(name);
+    if (!el) return false;
+
+    clearAlignCompensate();
+    const delta = el.getBoundingClientRect().top - targetTop;
+    if (Math.abs(delta) >= 0.5) scroller.scrollTop += delta;
+
+    const residual = el.getBoundingClientRect().top - targetTop;
+    if (Math.abs(residual) >= 0.5) {
+      if (residual < 0) {
+        // 项偏高且已无法再减小 scrollTop → 垫高内容
+        scroller.style.paddingTop = `${-residual}px`;
+      } else {
+        // 项偏低且已无法再增大 scrollTop → 上拉内容
+        scroller.style.marginTop = `${-residual}px`;
+      }
+    }
+
+    if (clearAfter) {
+      anchorTopRef.current = null;
+      anchorNameRef.current = null;
+      pendingAlignRef.current = false;
+    }
+    return true;
+  }, [clearAlignCompensate, getItemEl]);
+
+  const clearLeaveTimer = () => {
+    if (leaveTimerRef.current != null) {
+      window.clearTimeout(leaveTimerRef.current);
+      leaveTimerRef.current = null;
+    }
+  };
+
+  useLayoutEffect(() => {
+    // 每次展开/收起先清补偿，避免竖/横布局切换叠残差
+    clearAlignCompensate();
+    if (anchorTopRef.current == null || !anchorNameRef.current) return;
+    pendingAlignRef.current = true;
+    // 同步帧：writing-mode / gap / padding 已切到横展布局
+    applyAnchor();
+    // 双 rAF：等浏览器完成字体行高与宽度过渡首帧后再校正
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+      applyAnchor();
+      raf2 = requestAnimationFrame(() => applyAnchor());
+    });
+    // width transition 200ms；若未触发 transitionend 则超时收尾
+    const t = window.setTimeout(() => {
+      if (pendingAlignRef.current) applyAnchor(true);
+    }, 220);
+    return () => {
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+      window.clearTimeout(t);
+    };
+  }, [expanded, projects.length, applyAnchor, clearAlignCompensate]);
+
+  useEffect(() => () => clearLeaveTimer(), []);
+
+  /** hover 触发展开；锚定基为 selected 竖签（无选中时退回 hover）；离开未改选靠同源恢复 */
+  const openExpanded = (hoverName: string) => {
+    clearLeaveTimer();
+    if (expandedRef.current) return;
+    // 工作锚点：当前选中竖签屏幕 top（非 hover）
+    const workName = selectedProject ?? hoverName;
+    captureAnchor(workName);
+    // 耐久恢复点：与工作锚点同源（选中竖轨）
+    if (selectedProject) {
+      enterRestoreTopRef.current = anchorTopRef.current;
+      enterRestoreNameRef.current = selectedProject;
+    } else {
+      enterRestoreTopRef.current = null;
+      enterRestoreNameRef.current = null;
+    }
+    didSelectRef.current = false;
+    expandedRef.current = true;
+    setExpanded(true);
+  };
+
+  /** 未改选离开：用进入时锚点收起，避免停在横轨滚动错位 */
+  const collapseWithoutSelect = () => {
+    clearLeaveTimer();
+    leaveTimerRef.current = window.setTimeout(() => {
+      leaveTimerRef.current = null;
+      if (!expandedRef.current) return;
+      if (didSelectRef.current) {
+        expandedRef.current = false;
+        setExpanded(false);
+        return;
+      }
+      anchorTopRef.current = enterRestoreTopRef.current;
+      anchorNameRef.current = enterRestoreNameRef.current;
+      expandedRef.current = false;
+      setExpanded(false);
+    }, 60);
+  };
+
+  const selectFromExpanded = (name: string, el: HTMLButtonElement) => {
+    clearLeaveTimer();
+    didSelectRef.current = true;
+    // 点选锚定：用点击瞬间位置定住再收起（既有行为）
+    anchorTopRef.current = el.getBoundingClientRect().top;
+    anchorNameRef.current = name;
+    enterRestoreTopRef.current = null;
+    enterRestoreNameRef.current = null;
+    expandedRef.current = false;
+    onSelectProject(name);
+    setExpanded(false);
+  };
+
+  /** body 量级：比顶栏 tab 小一档，竖/横轨更紧凑；字重在 active/idle 分支区分 */
+  const tagTypeClass = `${OG_FLUID_TEXT.body} leading-none`;
+
+  return (
+    <div
+      className="relative h-full min-h-0 w-[2.5rem] shrink-0"
+      onMouseEnter={clearLeaveTimer}
+      onMouseLeave={collapseWithoutSelect}
+    >
+      {/* 无外层边框/圆角卡片；左灰轨贯通顶；选中蓝条叠在 border-l 上 */}
+      <aside
+        className={
+          "absolute inset-y-0 left-0 z-30 flex h-full min-h-0 flex-col overflow-hidden " +
+          "border-l border-[color:var(--biz-tab-rail)] " +
+          "transition-[width,background-color] duration-200 ease-out " +
+          (expanded ? "og-card-elev w-[11rem] bg-[color:var(--og-tagpop-bg)] backdrop-blur-sm" : "w-[2.5rem] bg-transparent")
+        }
+        onTransitionEnd={(e) => {
+          if (e.propertyName !== "width") return;
+          if (!pendingAlignRef.current) return;
+          applyAnchor(true);
+        }}
+      >
+        <OgScrollArea
+          className="min-h-0 flex-1"
+          contentRef={scrollRef}
+          contentClassName={
+            // 内容区禁止 pl/py：否则蓝条随按钮离开轨缘；首项 top 须与轨顶齐平
+            expanded
+              ? "flex flex-col gap-0 py-0 pl-0 pr-1"
+              : "flex flex-col items-stretch gap-0.5 py-0 px-0"
+          }
+          overflow="y"
+          showScrollbar={false}
+        >
+          {projects.map((p) => {
+            const active = selectedProject === p.name;
+            return (
+              <button
+                key={p.name}
+                type="button"
+                ref={(el) => setItemRef(p.name, el)}
+                data-project-tag={p.name}
+                onMouseEnter={() => openExpanded(p.name)}
+                onClick={(ev) =>
+                  expanded
+                    ? selectFromExpanded(p.name, ev.currentTarget)
+                    : onSelectProject(p.name)
+                }
+                title={p.name}
+                aria-current={active ? "true" : undefined}
+                className={
+                  (expanded
+                    ? "relative flex w-full min-w-0 items-center py-1 pl-2 text-left "
+                    : "relative flex w-full flex-col items-center px-0.5 py-1 ") +
+                  `${tagTypeClass} transition-colors focus:outline-none ` +
+                  `focus-visible:ring-1 focus-visible:ring-[color:var(--biz-tab-accent)]/40 ` +
+                  // 选中：字重/字色 + 左轨蓝条；无加亮底
+                  (active
+                    ? "font-semibold text-zinc-50"
+                    : "font-medium text-zinc-600 hover:text-zinc-300")
+                }
+              >
+                {/* 2px 蓝条：left:0 相对按钮左缘，-1px 叠进 aside border-l（同顶栏 bottom-[-1px]） */}
+                <span
+                  className={
+                    "pointer-events-none absolute inset-y-0 left-0 z-[1] w-0.5 -translate-x-px " +
+                    (active ? "bg-[color:var(--biz-tab-accent)]" : "bg-transparent")
+                  }
+                  aria-hidden
+                />
+                <span
+                  className={
+                    expanded
+                      ? `min-w-0 truncate ${tagTypeClass}`
+                      : `${tagTypeClass} tracking-widest`
+                  }
+                  style={
+                    expanded ? undefined : { writingMode: "vertical-rl", textOrientation: "mixed" }
+                  }
+                >
+                  {p.name}
+                </span>
+              </button>
+            );
+          })}
+        </OgScrollArea>
+      </aside>
+    </div>
+  );
+}
 
 export function ProjectDetailModule({
   selectedProject,
@@ -871,137 +1400,104 @@ export function ProjectDetailModule({
   onSelectProject: (name: string | null) => void;
 }) {
   const { data: accData } = useProjectAccounting();
-  const projects = accData?.projects ?? [];
+  const projects = useMemo(() => accData?.projects ?? [], [accData?.projects]);
   const { data, loading } = useProjectDetail(selectedProject);
   const kpiRate = projects.find((p) => p.name === data?.project)?.kpiRate ?? null;
-  const [rightTab, setRightTab] = useState<"trend" | "acc" | "fv">("trend");
-  // 自动轮播：默认开启，10s 间隔；悬停控制条暂停，手动点击圆点后停止
-  const [autoPlay, setAutoPlay] = useState(true);
-  const [hovering, setHovering] = useState(false);
-
+  // 列表就绪且尚无选中时默认选中首项；已有选中（含用户改选/散点跳转）不覆盖
   useEffect(() => {
-    if (!autoPlay || hovering) return;
-    const id = window.setInterval(() => {
-      if (document.visibilityState !== "visible") return;
-      setRightTab((cur) => {
-        const i = RIGHT_TABS.findIndex((t) => t.key === cur);
-        return RIGHT_TABS[(i + 1) % RIGHT_TABS.length].key;
-      });
-    }, 10000);
-    return () => window.clearInterval(id);
-  }, [autoPlay, hovering]);
+    if (selectedProject) return;
+    if (!projects.length) return;
+    const def = resolveDefaultProjectName(projects);
+    if (def) onSelectProject(def);
+  }, [projects, selectedProject, onSelectProject]);
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-start gap-4">
-        <aside className="sticky top-4 flex h-[calc(100vh-160px)] min-h-[520px] w-[280px] shrink-0 flex-col justify-between">
-          <div className="grid grid-cols-2 gap-2">
-            {GUISHU_TABS.map((g) => {
-              const guishuProjects = projects.filter((p) => p.guishu === g);
-              const isSelected = selectedProject != null && guishuProjects.some((p) => p.name === selectedProject);
-              return (
-                <select
-                  key={g}
-                  value={isSelected ? selectedProject! : g}
-                  onChange={(e) => onSelectProject(e.target.value || null)}
-                  style={{ colorScheme: "dark" }}
-                  className={
-                    "h-11 rounded-md border px-2 text-sm transition-colors " +
-                    (isSelected
-                      ? "border-sky-900/40 bg-gradient-to-br from-[#0a1421] to-[#0d1b2c] text-zinc-100"
-                      : "border-zinc-700 bg-zinc-900 text-zinc-200")
-                  }
-                >
-                  {/* 展开列表的背景与未选中切片器一致（zinc-900 #18181b） */}
-                  <option value={g} disabled style={{ background: "#18181b", color: "#a1a1aa" }}>
-                    {g}
-                  </option>
-                  {guishuProjects.map((p) => (
-                    <option
-                      key={p.name}
-                      value={p.name}
-                      style={{ background: "#18181b", color: "#e4e4e7" }}
-                    >
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              );
-            })}
-          </div>
-          <div className="mt-[90px] flex min-h-0 flex-1 flex-col gap-3">
-            {data && <MetricAreaCards data={data} kpiRate={kpiRate} />}
-          </div>
-        </aside>
+    /* 高度由外层 pageShell 锁；与总览同 inset，列内 min-h-0 滚动 */
+    <div className="flex h-full min-h-0 w-full min-w-0 flex-col gap-2">
+      {/* 桌面：[标签列 | 五卡 | 图表]；窄屏：标签 → 五卡 → 图表 */}
+      <div className="flex min-h-0 flex-1 flex-col items-stretch gap-[var(--og-overview-gap-y)] lg:flex-row">
+        <ProjectTagColumn
+          projects={projects}
+          selectedProject={selectedProject}
+          onSelectProject={onSelectProject}
+        />
 
-        <div className="flex min-w-0 flex-1 flex-col gap-2">
-          {loading && <p className="text-sm text-zinc-500">加载中…</p>}
-          {!loading && !data && <p className="text-sm text-zinc-500">请选择一个项目查看明细。</p>}
+        {/* 仅「首次无数据」时占位；切换项目时保留旧数据原地淡出，禁止插入 flex 兄弟把表格挤右 */}
+        {!data && (
+          <p className={`min-w-0 flex-1 ${OG_FLUID_TEXT.body} text-zinc-500`}>
+            {loading ? "加载中…" : "请选择一个项目查看明细。"}
+          </p>
+        )}
 
-          {data && (
-            <>
-              {/* 面板高度与左侧 4.4 齐平（轮播圆点在其下方） */}
-              <div
-                className="flex h-[calc(100vh-160px)] min-h-[520px] flex-col"
-                onMouseEnter={() => setHovering(true)}
-                onMouseLeave={() => setHovering(false)}
-              >
-                <div className="min-h-0 flex-1">
-                {rightTab === "trend" && <TrendComparisonPanel data={data} />}
-                {rightTab === "acc" && (
-                  <div className="h-full min-h-0">
-                    <MonthTable
-                      title={`核算表-${data.project}-${data.currentYear}年`}
-                      labels={data.accounting.labels}
-                      rows={data.accounting.rows}
-                      showTotal
-                    />
-                  </div>
-                )}
-                {rightTab === "fv" && (
-                  <div className="h-full min-h-0">
-                    <MonthTable
-                      title={`固定/变动费用-${data.project}-${data.currentYear}年`}
-                      labels={data.fixedVariable.labels}
-                      rows={data.fixedVariable.rows}
-                      showTotal
-                      defaultExpandTop
-                    />
-                  </div>
-                )}
-                </div>
-              </div>
-              {/* 4.1 / 4.2 / 4.3 轮播圆点（位于面板下方，4.1 底部与 4.4 对齐） */}
-              <div className="flex shrink-0 items-center justify-center gap-2 pb-1">
-                {RIGHT_TABS.map((t) => (
-                  <button
-                    key={t.key}
-                    onClick={() => {
-                      setRightTab(t.key);
-                      setAutoPlay(false);
-                    }}
-                    title={t.label}
-                    aria-label={t.label}
-                    className={
-                      "h-1.5 rounded-full transition-all " +
-                      (rightTab === t.key
-                        ? "w-5 bg-sky-400"
-                        : "w-1.5 bg-zinc-600 hover:bg-zinc-500")
-                    }
-                  />
-                ))}
-                <button
-                  onClick={() => setAutoPlay((v) => !v)}
-                  title={autoPlay ? "暂停自动轮播" : "开始自动轮播"}
-                  aria-label={autoPlay ? "暂停自动轮播" : "开始自动轮播"}
-                  className="ml-1 flex h-4 w-4 items-center justify-center rounded-full text-zinc-500 transition-colors hover:text-zinc-300"
-                >
-                  {autoPlay ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
-                </button>
-              </div>
-            </>
-          )}
-        </div>
+        {data && (
+          <>
+            {/* 中栏：左卡融合块；h-full 跟 shell，勿再 100vh−220 / min 520 */}
+            {/* 中栏五卡：较原 280px 再收窄一截，把横向空间让给右栏图 */}
+            <aside
+              aria-busy={loading || undefined}
+              className={
+                // lg:-ml：抵消标签列↔卡片 flex gap（−1px 补 aside border-l），使「文字右缘→卡片框」= 「左轨→文字左缘」；右栏 flex-1 自动变宽
+                "flex h-full min-h-0 w-full shrink-0 flex-col og-clip-shadow transition-opacity duration-150 lg:-ml-[calc(var(--og-overview-gap-y)-1px)] lg:w-[232px] " +
+                (loading ? "opacity-60" : "opacity-100")
+              }
+            >
+              <MetricAreaCards data={data} kpiRate={kpiRate} />
+            </aside>
+
+            {/* 右栏：文件夹签贴内容框顶；无顶衔接横线；首签左缘 = 面板左缘 */}
+            <div
+              aria-busy={loading || undefined}
+              className={
+                "flex min-h-0 min-w-0 flex-1 flex-col transition-opacity duration-150 " +
+                (loading ? "opacity-60" : "opacity-100")
+              }
+            >
+              <TabCarouselPanel
+                ariaLabel="项目核算图表切换"
+                tabs={[
+                  {
+                    key: "trend",
+                    label: "趋势 · 对比分析",
+                    content: <TrendComparisonPanel data={data} embedded />,
+                  },
+                  {
+                    key: "acc",
+                    label: "月度数据",
+                    content: (
+                      <div className="h-full min-h-0">
+                        <MonthTable
+                          key="acc" /* 两张 MonthTable 同位置：必须带 key，否则切 tab 复用实例、展开态串台 */
+                          title={`核算表-${data.project}-${data.currentYear}年`}
+                          labels={data.accounting.labels}
+                          rows={data.accounting.rows}
+                          showTotal
+                          embedded
+                        />
+                      </div>
+                    ),
+                  },
+                  {
+                    key: "fv",
+                    label: "固定/变动费用",
+                    content: (
+                      <div className="h-full min-h-0">
+                        <MonthTable
+                          key="fv"
+                          title={`固定/变动费用-${data.project}-${data.currentYear}年`}
+                          labels={data.fixedVariable.labels}
+                          rows={data.fixedVariable.rows}
+                          showTotal
+                          defaultExpandTop
+                          embedded
+                        />
+                      </div>
+                    ),
+                  },
+                ]}
+              />
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

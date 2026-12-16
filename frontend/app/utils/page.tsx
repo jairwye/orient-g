@@ -2,6 +2,7 @@ import Link from "next/link";
 import { CheckSquare, ClipboardList, FileText, LayoutGrid } from "lucide-react";
 import { KbInProgressBanner } from "../components/KbInProgressBanner";
 import { WORKFLOW_WIP_CLASS } from "../lib/business_chart_colors";
+import { OG_FLUID_SPACE } from "../lib/fluid_type";
 
 type ToolCard = {
   href: string;
@@ -57,7 +58,7 @@ const cardClass = (wip?: boolean) =>
 
 export default function UtilsPage() {
   return (
-    <div className="p-6 md:p-8">
+    <div className={OG_FLUID_SPACE.mainPad}>
       <div className="mb-6">
         <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">实用工具</h1>
         <p className="mt-1 text-sm text-zinc-500">

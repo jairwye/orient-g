@@ -99,7 +99,7 @@ export function CompanyMetricGrid({
           <FadeInView key={name || i} delayMs={i * 40} className="h-full" immediate>
             <div
               className={
-                "flex h-full flex-col rounded-lg border border-zinc-800 bg-zinc-900/50 " +
+                "flex h-full flex-col og-card-elev rounded-[length:var(--og-radius-panel)] border border-zinc-800 bg-zinc-900/50 " +
                 (dense ? "min-h-[148px] p-3.5 sm:p-4" : "min-h-[200px] p-5")
               }
               style={{ borderTopColor: accent, borderTopWidth: 2 }}

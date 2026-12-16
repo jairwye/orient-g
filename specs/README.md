@@ -26,6 +26,8 @@
 | [ui/1.2.0.b-知识库页UI现状.md](ui/1.2.0.b-知识库页UI现状.md) | **baseline** | 知识库页（已合并并删除 2026-04 历史稿） |
 | [ui/1.2.3.c-竞品财报可视化-ui.md](ui/1.2.3.c-竞品财报可视化-ui.md) | **draft** | 竞品财报 10 屏 scroll-snap + Recharts（1.2.3.c） |
 | [ui/1.2.3.e-竞品财报多期次-ui.md](ui/1.2.3.e-竞品财报多期次-ui.md) | **draft** | 期次切换（侧栏=current；页内历史）（1.2.3.e） |
+| [ui/viewport-adaptive.md](ui/viewport-adaptive.md) | **draft** | 全站满屏壳、流体 token、滚动策略、浅色阴影 |
+| [ui/theme-and-settings.md](ui/theme-and-settings.md) | **draft** | 深色 / 浅色外观、右上角设置、自绘滚动条 |
 
 外部视觉参考（**非规制**）：[docs/reference/kimi-ui-reference.md](../docs/reference/kimi-ui-reference.md)
 

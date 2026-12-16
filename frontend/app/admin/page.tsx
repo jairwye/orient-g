@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { getAuthHeaders } from "../lib/auth";
+import { OG_FLUID_SPACE } from "../lib/fluid_type";
 
 const DEFAULT_FINANCE_PATH = "/finance";
 const ROLE_ADMIN = "admin";
@@ -787,7 +788,7 @@ export default function AdminPage() {
   };
 
   return (
-    <div className="p-6 md:p-8">
+    <div className={OG_FLUID_SPACE.mainPad}>
       <div className="mb-6">
         <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">管理后台</h1>
         <p className="mt-1 text-sm text-zinc-500">管理用户与登录设置（财务后台请前往单独入口）。</p>

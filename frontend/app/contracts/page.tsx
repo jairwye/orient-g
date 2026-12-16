@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { PageDevInProgressNotice } from "../components/PageDevInProgressNotice";
 import { getAuthHeaders } from "../lib/auth";
+import { OG_FLUID_SPACE } from "../lib/fluid_type";
 
 type ContractListItem = {
   contract_id: string;
@@ -57,7 +58,7 @@ export default function ContractsPage() {
   };
 
   return (
-    <div className="p-6 md:p-8">
+    <div className={OG_FLUID_SPACE.mainPad}>
       <div className="mb-6">
         <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">合同台账</h1>
         <p className="mt-1 text-sm text-zinc-500">上传 PDF 合同（含图片/扫描件），系统会解析并生成台账记录，同时归入“合同管理”知识库文件夹供 AI 问答。</p>

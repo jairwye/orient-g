@@ -1,42 +1,57 @@
 """经营分析数据源解析器。
 
-解析「网页经营分析数据源.xlsx」（10 个 sheet），聚合为各模块图表数据。
-开发期直接读文件、不落库。单位口径暂按原始数值返回（待财务核对）。
+解析「网页经营分析数据源.xlsx」（多个 sheet），聚合为各模块图表数据。
+数据源唯一来源为 `{UPLOAD_DIR}/网页经营分析数据源.xlsx`（财务后台上传），不落库。
 仿 competitor 的 parser/store 分层：本模块只做「读文件 + 聚合」，路由薄。
 """
 from __future__ import annotations
 
+import json
 import logging
+import threading
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Iterable, Optional
 
 import openpyxl
 
+from backend.config import settings
+
 logger = logging.getLogger(__name__)
 
-# 数据源文件名
 SOURCE_FILENAME = "网页经营分析数据源.xlsx"
+# 上传校验与解析都依赖的工作表；其余 sheet 缺失时对应模块为空
+REQUIRED_SHEETS = ("利润表", "现金流量表", "资金", "流水")
+MAX_SOURCE_BYTES = 50 * 1024 * 1024
+# 可选的运行时展示配置（与数据源同目录、不入库）：{"exclude_projects": ["项目名", ...]}
+TREEMAP_CONFIG_FILENAME = "business_analysis_treemap.json"
 
-# 开发期数据源路径：backend/services -> backend -> orient-g -> project 下
-DEFAULT_SOURCE_PATH = Path(__file__).resolve().parents[3] / SOURCE_FILENAME
+
+def source_path() -> Path:
+    return Path(settings.upload_dir) / SOURCE_FILENAME
 
 
-def _source_path() -> Path:
-    """在「财务后台上传的文件」与「开发目录文件」之间取较新的一个。
-
-    这样人工替换 project 目录的文件也能立即生效，不会被打包内旧的上传副本遮蔽。
-    """
-    candidates = [DEFAULT_SOURCE_PATH]
+def missing_required_sheets(path: Path) -> list[str]:
+    """打开工作簿并返回缺失的必需 sheet；文件不是有效 xlsx 时抛异常。"""
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
     try:
-        from backend.config import settings
-        candidates.append(Path(settings.upload_dir) / SOURCE_FILENAME)
-    except Exception:
-        pass
-    existing = [p for p in candidates if p.exists()]
-    if not existing:
-        return DEFAULT_SOURCE_PATH
-    return max(existing, key=lambda p: p.stat().st_mtime)
+        return [s for s in REQUIRED_SHEETS if s not in wb.sheetnames]
+    finally:
+        wb.close()
+
+
+def load_treemap_exclude() -> set[str]:
+    """树状图中不展示为叶子的项目名（金额仍计入所属分组）。"""
+    p = Path(settings.upload_dir) / TREEMAP_CONFIG_FILENAME
+    if not p.exists():
+        return set()
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+        names = data.get("exclude_projects") or []
+        return {str(n).strip() for n in names if str(n).strip()}
+    except (OSError, ValueError, AttributeError) as e:
+        logger.warning("经营分析树状图配置读取失败: %s", type(e).__name__)
+        return set()
 
 
 # ---------------------------------------------------------------------------
@@ -321,33 +336,71 @@ def _read_ledger_sheet(ws) -> list[dict]:
 # ---------------------------------------------------------------------------
 
 _cache: dict[str, tuple[int, int, dict]] = {}
+# 串行化首次解析，避免并发请求同时整本读取明细账
+_cache_lock = threading.Lock()
+
+
+def empty_source() -> dict:
+    return {
+        "months": [], "current_year": "", "previous_year": "",
+        "income": {}, "cashflow": {}, "funds": {}, "flow": [],
+        "project_dim": {}, "dept_dim": {}, "subject_dim": {}, "subject_code": {},
+        "subject_nature": {}, "subject_l2": {}, "project_accounting": {}, "project_guishu": {},
+        "kpi": {}, "profit_structure": {}, "headcount": [], "ledger": [],
+    }
 
 
 def load_source(path: Optional[Path] = None) -> dict:
-    """读取全部所需 sheet，返回中间数据源 dict。"""
-    p = Path(path) if path else _source_path()
+    """读取全部所需 sheet，返回中间数据源 dict；文件缺失或无法解析时返回空数据源。"""
+    p = Path(path) if path else source_path()
     if not p.exists():
-        logger.warning("经营分析数据源不存在: %s", p)
-        return {"months": [], "income": {}, "cashflow": {}, "funds": {}, "flow": [], "project_dim": {}, "dept_dim": {}, "subject_dim": {}, "subject_code": {}, "kpi": {}, "profit_structure": {}, "headcount": [], "ledger": []}
+        logger.warning("经营分析数据源不存在: %s", p.name)
+        return empty_source()
 
-    wb = openpyxl.load_workbook(p, read_only=True, data_only=True)
     try:
-        income, months = _read_statement_sheet(wb["利润表"])
-        cashflow, _ = _read_statement_sheet(wb["现金流量表"])
-        funds = _read_funds_sheet(wb["资金"])
-        flow = _read_flow_sheet(wb["流水"])
-        project_dim = _read_dim_sheet(wb["项目列表"]) if "项目列表" in wb.sheetnames else {}
-        dept_dim = _read_dim_sheet(wb["部门列表"]) if "部门列表" in wb.sheetnames else {}
-        subject_dim = _read_subject_sheet(wb["科目列表"]) if "科目列表" in wb.sheetnames else {}
-        subject_code = _read_subject_code_sheet(wb["科目列表"]) if "科目列表" in wb.sheetnames else {}
-        subject_nature = _read_subject_nature_sheet(wb["科目列表"]) if "科目列表" in wb.sheetnames else {}
-        subject_l2 = _read_subject_l2_sheet(wb["科目列表"]) if "科目列表" in wb.sheetnames else {}
-        project_accounting = _read_project_accounting_sheet(wb["项目核算"]) if "项目核算" in wb.sheetnames else {}
-        project_guishu = _read_project_guishu_sheet(wb["项目列表"]) if "项目列表" in wb.sheetnames else {}
-        kpi = _read_kpi_sheet(wb["KPI"]) if "KPI" in wb.sheetnames else {}
-        profit_structure, _ = _read_statement_sheet(wb["利润构成"]) if "利润构成" in wb.sheetnames else ({}, [])
-        headcount = _read_headcount_sheet(wb["人员"]) if "人员" in wb.sheetnames else []
-        ledger = _read_ledger_sheet(wb["明细账"]) if "明细账" in wb.sheetnames else []
+        wb = openpyxl.load_workbook(p, read_only=True, data_only=True)
+    except Exception as e:
+        logger.warning("经营分析数据源无法打开: %s", type(e).__name__)
+        return empty_source()
+    try:
+        def sheet(name: str):
+            return wb[name] if name in wb.sheetnames else None
+
+        missing = [s for s in REQUIRED_SHEETS if sheet(s) is None]
+        if missing:
+            logger.warning("经营分析数据源缺少工作表: %s", "、".join(missing))
+        ws_income = sheet("利润表")
+        ws_cashflow = sheet("现金流量表")
+        ws_funds = sheet("资金")
+        ws_flow = sheet("流水")
+        ws_project = sheet("项目列表")
+        ws_dept = sheet("部门列表")
+        ws_subject = sheet("科目列表")
+        ws_pa = sheet("项目核算")
+        ws_kpi = sheet("KPI")
+        ws_ps = sheet("利润构成")
+        ws_head = sheet("人员")
+        ws_ledger = sheet("明细账")
+
+        income, months = _read_statement_sheet(ws_income) if ws_income else ({}, [])
+        cashflow, _ = _read_statement_sheet(ws_cashflow) if ws_cashflow else ({}, [])
+        funds = _read_funds_sheet(ws_funds) if ws_funds else {}
+        flow = _read_flow_sheet(ws_flow) if ws_flow else []
+        project_dim = _read_dim_sheet(ws_project) if ws_project else {}
+        dept_dim = _read_dim_sheet(ws_dept) if ws_dept else {}
+        subject_dim = _read_subject_sheet(ws_subject) if ws_subject else {}
+        subject_code = _read_subject_code_sheet(ws_subject) if ws_subject else {}
+        subject_nature = _read_subject_nature_sheet(ws_subject) if ws_subject else {}
+        subject_l2 = _read_subject_l2_sheet(ws_subject) if ws_subject else {}
+        project_accounting = _read_project_accounting_sheet(ws_pa) if ws_pa else {}
+        project_guishu = _read_project_guishu_sheet(ws_project) if ws_project else {}
+        kpi = _read_kpi_sheet(ws_kpi) if ws_kpi else {}
+        profit_structure, _ = _read_statement_sheet(ws_ps) if ws_ps else ({}, [])
+        headcount = _read_headcount_sheet(ws_head) if ws_head else []
+        ledger = _read_ledger_sheet(ws_ledger) if ws_ledger else []
+    except Exception as e:
+        logger.warning("经营分析数据源解析失败: %s", type(e).__name__)
+        return empty_source()
     finally:
         wb.close()
 
@@ -382,20 +435,26 @@ def load_source(path: Optional[Path] = None) -> dict:
 
 
 def load_source_cached(path: Optional[Path] = None) -> dict:
-    p = Path(path) if path else _source_path()
-    st = p.stat()
+    p = Path(path) if path else source_path()
+    try:
+        st = p.stat()
+    except FileNotFoundError:
+        logger.warning("经营分析数据源不存在: %s", p.name)
+        return empty_source()
     key = str(p)
-    cached = _cache.get(key)
-    if cached and cached[0] == st.st_mtime_ns and cached[1] == st.st_size:
-        return cached[2]
-    src = load_source(p)
-    _cache[key] = (st.st_mtime_ns, st.st_size, src)
-    return src
+    with _cache_lock:
+        cached = _cache.get(key)
+        if cached and cached[0] == st.st_mtime_ns and cached[1] == st.st_size:
+            return cached[2]
+        src = load_source(p)
+        _cache[key] = (st.st_mtime_ns, st.st_size, src)
+        return src
 
 
 def invalidate(path: Optional[Path] = None) -> None:
-    p = Path(path) if path else _source_path()
-    _cache.pop(str(p), None)
+    p = Path(path) if path else source_path()
+    with _cache_lock:
+        _cache.pop(str(p), None)
 
 
 # ---------------------------------------------------------------------------
@@ -420,6 +479,20 @@ def _year_total_until(series: dict, year: str, month: int) -> float:
     return total
 
 
+def _report_month(src: dict) -> int:
+    """报告期月份：优先取资金最新时点；无资金数据时取本年报表最新月份。"""
+    latest = (src.get("funds") or {}).get("latest") or ""
+    try:
+        return int(latest.split("-")[1])
+    except (ValueError, IndexError):
+        pass
+    cur = src.get("current_year", "")
+    cur_months = [m for m in src.get("months", []) if cur and m.startswith(cur)]
+    if cur_months:
+        return int(max(cur_months)[5:7])
+    return 12
+
+
 # 数据源原值单位为「元」，网页统一以「万元」展示
 _WAN = 10000
 
@@ -438,13 +511,7 @@ def build_overview(src: dict) -> dict:
     funds = src.get("funds", {})
     flow = src.get("flow", [])
 
-    # 报告期月份（资金最新时点对应月份）
-    report_month = 9
-    if funds.get("latest"):
-        try:
-            report_month = int(funds["latest"].split("-")[1])
-        except (ValueError, IndexError):
-            pass
+    report_month = _report_month(src)
 
     # 三卡片（元 → 万元）
     flow_total = _w(sum(row["流水"] for row in flow if row["month"].startswith(cur)))
@@ -498,24 +565,24 @@ def build_overview(src: dict) -> dict:
     }
 
 
-def build_profit_drivers(src: dict) -> dict:
+# 「利润构成」sheet 中的层级结构行；分组下的明细行按 sheet 顺序紧随其分组行之后
+_PS_STRUCTURE_ROWS = frozenset({
+    "净利润", "生产经营", "项目核算", "端游", "手游", "端游老IP", "老IP", "新项目", "自研项目",
+    "不参与核算项目", "中后台序列", "非生产经营",
+})
+
+
+def build_profit_drivers(src: dict, treemap_exclude: Iterable[str] = ()) -> dict:
     """模块 2 利润驱动因素（瀑布图 + 树状图）。
 
     瀑布图：流水/渠道费/收入 来自流水 sheet（放在最前），成本/费用/损益/税费 来自利润表。
-    随机数导致的流水与收入量级差异忽略。
+    treemap_exclude：不作为树状图叶子展示的项目名（金额仍计入所属分组）。
     """
     cur = src.get("current_year", "")
     prev = src.get("previous_year", "")
     income = src.get("income", {})
     flow = src.get("flow", [])
-    funds = src.get("funds", {})
-
-    report_month = 9
-    if funds.get("latest"):
-        try:
-            report_month = int(funds["latest"].split("-")[1])
-        except (ValueError, IndexError):
-            pass
+    report_month = _report_month(src)
 
     def yt(subject: str) -> float:
         return _year_total_until(income.get(subject, {}), cur, report_month)
@@ -614,26 +681,33 @@ def build_profit_drivers(src: dict) -> dict:
         """某项目的本年利润（元，来自项目核算 sheet，截至报告期）。"""
         return sum(pa.get(name, {}).get("利润", [])[:report_month])
 
+    excluded = set(treemap_exclude)
+
     def guishu_projects(guishu: str) -> list[str]:
         return [n for n, g in guishu_map.items() if g == guishu and n in pa]
 
     def guishu_total(guishu: str) -> float:
         return sum(proj_profit(n) for n in guishu_projects(guishu))
 
-    def project_leaves(guishu: str, limit: int | None = None, exclude: tuple[str, ...] = ()) -> list[dict]:
+    def project_leaves(guishu: str, limit: int | None = None) -> list[dict]:
         """某归属下的项目叶子（按利润绝对值降序），金额来自项目核算 sheet。"""
-        names = [n for n in guishu_projects(guishu) if n not in exclude]
+        names = [n for n in guishu_projects(guishu) if n not in excluded]
         names.sort(key=lambda n: -abs(proj_profit(n)))
         if limit:
             names = names[:limit]
         return [{"name": n, "size": _w(proj_profit(n))} for n in names]
 
-    duan_children = project_leaves("端游老IP") or [
-        {"name": "破天一剑", "size": node("破天一剑")},
-        {"name": "丝路传说", "size": node("丝路传说")},
-        {"name": "惊天动地", "size": node("惊天动地")},
-        {"name": "骑士", "size": node("骑士")},
-    ]
+    def group_leaves(group: str) -> list[dict]:
+        """「利润构成」中某分组行之后、下一个结构行之前的明细行（名称取自数据源，代码不写死）。"""
+        names = list(ps.keys())
+        if group not in names:
+            return []
+        out = []
+        for n in names[names.index(group) + 1:]:
+            if n in _PS_STRUCTURE_ROWS:
+                break
+            out.append({"name": n, "size": node(n)})
+        return out
 
     treemap = {
         "name": "净利润", "size": node("净利润"),
@@ -641,29 +715,18 @@ def build_profit_drivers(src: dict) -> dict:
             {"name": "生产经营", "size": node("生产经营"), "children": [
                 {"name": "项目核算", "size": node("项目核算"), "children": [
                     {"name": "端游", "size": node("端游"), "children": [
-                        {"name": "端游老IP", "size": node("端游老IP") or _w(guishu_total("端游老IP")), "children": duan_children},
+                        {"name": "端游老IP", "size": node("端游老IP") or _w(guishu_total("端游老IP")), "children": project_leaves("端游老IP")},
                     ]},
                     {"name": "手游", "size": node("手游"), "children": [
-                        {"name": "手游老IP", "size": node("老IP") or _w(guishu_total("手游老IP")), "children": project_leaves("手游老IP", exclude=("我的战舰",))},
+                        {"name": "手游老IP", "size": node("老IP") or _w(guishu_total("手游老IP")), "children": project_leaves("手游老IP")},
                         {"name": "手游新项目", "size": node("新项目") or _w(guishu_total("手游新项目")), "children": project_leaves("手游新项目", limit=6)},
                         {"name": "自研项目", "size": node("自研项目") or _w(guishu_total("自研项目")), "children": project_leaves("自研项目")},
                     ]},
                 ]},
-                {"name": "不参与核算项目", "size": node("不参与核算项目"), "children": [
-                    {"name": "陈总项目", "size": node("陈总项目")},
-                    {"name": "研发-破一", "size": node("研发-破一")},
-                ]},
-                {"name": "中后台序列", "size": node("中后台序列"), "children": [
-                    {"name": "支持序列", "size": node("支持序列")},
-                    {"name": "管理序列", "size": node("管理序列")},
-                    {"name": "其他", "size": node("其他")},
-                ]},
+                {"name": "不参与核算项目", "size": node("不参与核算项目"), "children": group_leaves("不参与核算项目")},
+                {"name": "中后台序列", "size": node("中后台序列"), "children": group_leaves("中后台序列")},
             ]},
-            {"name": "非生产经营", "size": node("非生产经营"), "children": [
-                {"name": "投资理财", "size": node("投资理财")},
-                {"name": "政府补助", "size": node("政府补助")},
-                {"name": "税费及其他", "size": node("税费及其他")},
-            ]},
+            {"name": "非生产经营", "size": node("非生产经营"), "children": group_leaves("非生产经营")},
         ],
     }
 
@@ -689,13 +752,8 @@ def build_project_accounting(src: dict) -> dict:
 
     SUMMARY = {"端游小计", "手游小计", "国内", "海外", "合计"}
 
-    # 报告期（资金最新时点对应月份，当前为 9 月）：本年累计只取 1~报告月
-    report_month = 9
-    if src.get("funds", {}).get("latest"):
-        try:
-            report_month = int(src["funds"]["latest"].split("-")[1])
-        except (ValueError, IndexError):
-            pass
+    # 本年累计只取 1~报告月
+    report_month = _report_month(src)
 
     def _period(months: list[float]) -> float:
         """截至报告期的累计（项目核算 sheet 里 10~12 月也填了数，不能直接全年求和）。"""
@@ -890,6 +948,8 @@ def build_project_detail(
     cur = src.get("current_year", "")
     if _year:
         cur = _year
+    if not cur.isdigit():
+        _with_comparison = False
     flow = src.get("flow", [])
     ledger = src.get("ledger", [])
     subject_dim = src.get("subject_dim", {})
@@ -898,13 +958,8 @@ def build_project_detail(
     subject_l2 = src.get("subject_l2", {})
     project_set = {project_name}
 
-    # 明细账里有报告期之后（10 月）的数据，统一按 1~报告月 截断
-    report_month = 9
-    if src.get("funds", {}).get("latest"):
-        try:
-            report_month = int(src["funds"]["latest"].split("-")[1])
-        except (ValueError, IndexError):
-            pass
+    # 明细账里可能有报告期之后的数据，统一按 1~报告月 截断
+    report_month = _report_month(src)
 
     EXPENSE = {"主营成本", "人工成本", "直接费用", "公摊费用", "项目承担"}
     INCOME = {"主营收入", "含税收入", "不含税收入", "流水"}

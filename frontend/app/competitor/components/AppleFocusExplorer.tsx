@@ -38,7 +38,7 @@ export function AppleFocusExplorer({ topics, defaultActiveId }: Props) {
                 aria-selected={selected}
                 onClick={() => setActiveId(topic.id)}
                 className={
-                  "flex w-full items-center justify-center whitespace-nowrap rounded-lg border px-2.5 py-2.5 text-center text-sm leading-none transition-colors duration-200 " +
+                  "flex w-full items-center justify-center whitespace-nowrap rounded-[length:var(--og-radius-control)] border px-2.5 py-2.5 text-center text-sm leading-none transition-colors duration-200 " +
                   (selected
                     ? "border-zinc-600/80 bg-zinc-900/55 font-medium text-zinc-100 shadow-[inset_2px_0_0_#2563eb]"
                     : "border-zinc-800/70 text-zinc-500 hover:border-zinc-700 hover:bg-zinc-900/30 hover:text-zinc-300")

@@ -113,7 +113,7 @@ export function FormattedNarrativeBody({
                 key={i}
                 className={
                   columns
-                    ? "flex flex-col rounded-md border border-zinc-800/70 bg-zinc-950/50 p-3 sm:p-3.5"
+                    ? "flex flex-col rounded-[length:var(--og-radius-control)] border border-zinc-800/70 bg-zinc-950/50 p-3 sm:p-3.5"
                     : "space-y-2"
                 }
               >
@@ -136,7 +136,7 @@ export function FormattedNarrativeBody({
             return (
               <div
                 key={i}
-                className="rounded-lg border border-zinc-800/70 bg-zinc-900/35 px-4 py-3 sm:px-5 sm:py-3.5"
+                className="og-card-elev rounded-[length:var(--og-radius-panel)] border border-zinc-800/70 bg-zinc-900/35 px-4 py-3 sm:px-5 sm:py-3.5"
               >
                 <p className="text-xs font-medium tracking-wide text-blue-200/90">{part.company}</p>
                 <p className="mt-1.5 text-sm leading-relaxed text-zinc-400">{renderInlineBold(part.text)}</p>
@@ -264,7 +264,7 @@ export function NarrativesFromSection({
       {narratives.map((b, i) => (
         <details
           key={b.anchor ?? i}
-          className="rounded-lg border border-zinc-800 bg-zinc-900/30 px-4 py-3 text-sm text-zinc-400"
+          className="og-card-elev rounded-[length:var(--og-radius-panel)] border border-zinc-800 bg-zinc-900/30 px-4 py-3 text-sm text-zinc-400"
         >
           <summary className="cursor-pointer select-none text-zinc-300">分析摘要</summary>
           <div className="mt-3">

@@ -1,4 +1,4 @@
-import { BUSINESS_CHART_COLORS } from "../../lib/business_chart_colors";
+import { BUSINESS_TREND_COLORS } from "../../lib/business_chart_colors";
 import { formatDecimal2, parseNum } from "./format";
 
 export type DeltaTone = "up" | "down" | "neutral";
@@ -89,7 +89,7 @@ export function buildMetricDelta(
 }
 
 export function deltaAccentColor(tone: DeltaTone): string {
-  if (tone === "up") return BUSINESS_CHART_COLORS.actual;
-  if (tone === "down") return "#ef4444";
-  return "#71717a";
+  if (tone === "up") return BUSINESS_TREND_COLORS.up;
+  if (tone === "down") return BUSINESS_TREND_COLORS.down;
+  return BUSINESS_TREND_COLORS.neutral;
 }

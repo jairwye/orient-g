@@ -9,7 +9,7 @@ export function CompetitorWarningsBanner({ warnings, isFixture }: Props) {
   if (!isFixture && warnings.length === 0) return null;
 
   return (
-    <div className="shrink-0 space-y-2 border-b border-zinc-800 bg-zinc-900/90 px-4 py-2 md:px-6">
+    <div className="shrink-0 space-y-2 border-b border-zinc-800 bg-zinc-900/90 py-2 pl-4 pr-[var(--og-main-pad-r)] md:pl-6">
       {isFixture ? (
         <p className="text-xs text-amber-400/90">
           当前为开发预览数据（未实际上传 Snapshot）；生产环境请由管理员在财务后台上传 MD 蓝本。

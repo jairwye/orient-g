@@ -6,12 +6,16 @@
 
 ### Added
 
+- **全站深色 / 浅色外观 + 右上角设置**：外观（深色 / 浅色 / 随系统时钟）、修改密码、退出登录收进右上角设置；外观按账号保存（`GET/PUT /api/auth/preferences`，`/me` 返回 `preferences`）。侧栏「用户管理」页取消（`/user` 重定向到 AI 互动）。自绘滚动条、流体字号/间距 token（`styles/fluid_tokens.css`、`lib/fluid_type.ts`）。规制：`specs/ui/theme-and-settings.md`、`specs/ui/viewport-adaptive.md`。
+  - **含 DB 迁移**（非破坏性，仅新建表）：`20261216_125a_user_prefs` 新建 `user_preferences`。上线须**先备份**再执行 `docker compose exec backend alembic -c backend/alembic.ini upgrade head`（容器启动不会自动迁移）；未迁移时 `/me` 仍可用（偏好为空、页面深色），但保存外观会失败。
+- **经营数据看板 UI 迭代**：四个页签统一满屏壳（`OG_FLUID_LAYOUT.pageShell`）；利润驱动瀑布 + 科目桑基图；项目核算 / 项目明细轮播面板与项目标签列；经营图表轴 / 网格统一取 `CHART_CHROME`（随主题）。
 - **1.2.4.d D4 Vikunja 开通自动化**：`scripts/provision_vikunja_users.py` + `backend/services/vikunja_provision.py`（Orient-G→用户/共享项目角色；共享实例安全闸；Admin API→CLI 回退）。**无 DB 迁移**。
 - **1.2.4.f 规格（draft）**：汇报确认写 Vikunja（规格入库；本迭代不含写库代码）。
 - **汇报预览「提交管理层」**：部门周/月报 finalized 后可在预览弹层与会话 chip 共用同一 submit 路径。
 
 ### Fixed
 
+- **经营数据看板（PR #31 合入后 review，详见 `docs/reviews/pr31-business-analysis-followups.md`）**：修复 frontend 镜像构建失败（ESLint unused-vars）并删除死代码；代码中写死的真实项目名改为从数据源推导（树状图隐藏项改为 `{UPLOAD_DIR}/business_analysis_treemap.json` 运行时配置，项目明细默认选中列表首项）；数据源唯一化为 `{UPLOAD_DIR}/网页经营分析数据源.xlsx`；上传仅收 `.xlsx`、≤ 50MB、校验必需工作表后原子替换、记录审计日志；数据源缺失/损坏时读接口返回空结构而非 500；首次解析加锁。契约见 `specs/api/api-contract.md` §3A。**无 DB 迁移**。
 - **Agent 对话历史无限膨胀**：`hermes_message_window` 在 `_build_messages` 裁剪最近 N 轮 / 总字符（`HERMES_CHAT_HISTORY_MAX_*`），保留当前 user 与注入 system；字符预算从旧到新丢弃时保持**连续后缀**（不跳过大消息留下更旧碎片）。
 - **人员 thin salvage 误伤合格终稿**：`is_personnel_thin_salvage_final` 仅以骨架独有标记 / 短篇幅口径句判 thin，不再把含「披露口径不同」的中等成稿当 salvage。
 - **元指令剥离过宽**：行级剥离不再因行内 `evidence_sufficient=` / 合法「禁止把 YYCQ…」口径句抹掉实质过程稿或终稿约束句。

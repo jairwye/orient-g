@@ -14,7 +14,7 @@ export function CompetitorTooltip({  active,
 }) {
   if (!active || !payload?.length) return null;
   return (
-    <div className="rounded-md border border-zinc-600 bg-zinc-900 px-3 py-2 shadow-lg">
+    <div className="rounded-[length:var(--og-radius-control)] border border-zinc-600 bg-zinc-900 px-3 py-2 shadow-lg">
       {label != null && <p className="mb-1.5 text-xs font-medium text-zinc-400">{label}</p>}
       <ul className="space-y-0.5 text-sm tabular-nums text-zinc-100">
         {payload.map((entry) => (

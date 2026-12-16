@@ -14,6 +14,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { OG_FLUID_SPACE } from "../../lib/fluid_type";
 
 type KanbanChart = { id: string; title: string; option: { xAxis?: { data?: string[] }; series?: { name: string; type: string; data: number[] }[] } };
 type TableSchema = { sheet_name: string; headers: string[]; row_count: number };
@@ -355,7 +356,7 @@ export default function ExcelKanbanPage() {
   };
 
   return (
-    <div className="p-6 md:p-8">
+    <div className={OG_FLUID_SPACE.mainPad}>
       <div className="mb-4">
         <Link href="/utils" className="text-sm text-zinc-400 hover:text-zinc-200">
           ← 实用工具

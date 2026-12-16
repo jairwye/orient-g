@@ -52,7 +52,7 @@
 | 页面行高 | `h-[calc(100dvh)]` | 占满动态视口，不再 `100vh-64px` |
 | 主列顶内边距 | `main`: `pt-0` | 不与侧栏重复 `pt-6` |
 | 框外留白 | `mainPanelOuterPadClass`: `p-1 md:p-1.5` | 四周 4px / 6px |
-| 圆角 | `rounded-xl`（12px） | 较 `rounded-2xl` 更小 |
+| 圆角 | `rounded-[length:var(--og-radius-panel)]`（0.75rem / 12px） | 全站底框 token；气泡等内层仍可用 `rounded-2xl` |
 | 框面 | `border-zinc-800/45` + `bg-zinc-900/25` | 单层底色，子区域不重复铺色 |
 | 滚动条 | 全宽滚动容器 + `.chat-panel-scroll` | 贴在**框右缘**，非内容列中间 |
 
@@ -128,6 +128,8 @@ chatContentInnerClass, chatMessagesStackClass, chatScrollToBottomBtnClass
 | 侧栏 Agent 入口 | 激活时 Bot 图标 `icon` |
 
 详见 [`specs/ui/1.2.3-agent-page.md`](1.2.3-agent-page.md)。
+
+输入卡阴影：深色沿用 `COMPOSER_SHELL_CLASS` 写死阴影（不变）；**浅色**由 `theme.css` `html.light .og-composer-shell` 改走 `--og-panel-shadow`（与全站一致），边框 zinc-300，focus 仅加一圈极淡站点蓝描边（无发光）。
 
 输入区：右下角展示当前 LLM 模型名（`/api/ai-interaction/models` + 响应 `llm_model`）；「+」等菜单**向上弹出**。贴底壳层类名见 `composerChrome.ts`；**汇报助理**底栏复用同一 dock / max-w-3xl / 输入卡 / 圆钮发送（无消息区横线）。
 

@@ -1,5 +1,7 @@
 "use client";
 
+import { OgScrollArea } from "../components/OgCustomScrollbar";
+
 /** Hermes / LLM reasoning 流式片段（展示在助手气泡内，非折叠到执行过程底部）。 */
 
 export default function AgentReasoningPanel({
@@ -23,13 +25,15 @@ export default function AgentReasoningPanel({
           <span className="ml-2 animate-pulse text-[#2563eb]/90">生成中…</span>
         ) : null}
       </summary>
-      <div
-        className="max-h-56 overflow-y-auto whitespace-pre-wrap break-words border-t border-zinc-800/60 px-2.5 py-2 font-mono text-[11px] leading-relaxed text-zinc-500"
-        role="log"
-        aria-live="polite"
+      <OgScrollArea
+        fill={false}
+        contentClassName="max-h-56 whitespace-pre-wrap break-words border-t border-zinc-800/60 px-2.5 py-2 font-mono text-[11px] leading-relaxed text-zinc-500"
+        overflow="y"
       >
-        {body || (streaming ? "…" : "")}
-      </div>
+        <div role="log" aria-live="polite">
+          {body || (streaming ? "…" : "")}
+        </div>
+      </OgScrollArea>
     </details>
   );
 }

@@ -2,16 +2,16 @@
 
 import { Minimize2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { BusinessTabHeader } from "@/app/components/BusinessTabHeader";
+import { OG_FLUID_SPACE } from "@/app/lib/fluid_type";
 import { sanitizeRichHtml } from "@/app/utils/sanitizeHtml";
 
-const CATEGORIES = ["观点", "新闻", "AI"] as const;
-type Category = (typeof CATEGORIES)[number];
-
-const CATEGORY_LABELS: Record<Category, string> = {
-  观点: "业界观点",
-  新闻: "游戏新闻",
-  AI: "AI资讯",
-};
+const CATEGORY_TABS = [
+  { key: "观点", label: "业界观点" },
+  { key: "新闻", label: "游戏新闻" },
+  { key: "AI", label: "AI资讯" },
+] as const;
+type Category = (typeof CATEGORY_TABS)[number]["key"];
 
 type NewsItem = {
   id: string;
@@ -82,37 +82,14 @@ export default function PolicyNewsPage() {
   );
 
   return (
-    <div className="p-6 md:p-8">
-      <div className="sticky top-0 z-20 -mx-6 -mt-6 mb-6 border-b border-zinc-800/80 bg-zinc-950/95 px-6 pb-4 pt-6 backdrop-blur-sm md:-mx-8 md:-mt-8 md:px-8 md:pt-8">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">
-              新闻政策
-            </h1>
-            <p className="mt-1 text-sm text-zinc-500">
-              按分类查看：业界观点、游戏新闻、AI资讯；数据来自自建RSS列表。
-            </p>
-          </div>
-          <div className="flex shrink-0 overflow-hidden rounded-lg border border-zinc-600">
-            {CATEGORIES.map((c, i) => (
-              <button
-                key={c}
-                type="button"
-                onClick={() => setCategory(c)}
-                className={`px-4 py-2 text-sm font-medium transition-all ${
-                  i === 0 ? "rounded-l-md" : i === CATEGORIES.length - 1 ? "rounded-r-md" : ""
-                } ${
-                  category === c
-                    ? "bg-[#2563eb]/35 text-white"
-                    : "bg-zinc-800/80 text-zinc-400 hover:bg-zinc-700 hover:text-zinc-200"
-                }`}
-              >
-                {CATEGORY_LABELS[c]}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
+    <div className={`min-w-0 ${OG_FLUID_SPACE.mainPad}`}>
+      <BusinessTabHeader
+        title="新闻政策"
+        tabs={CATEGORY_TABS}
+        active={category}
+        onChange={setCategory}
+        ariaLabel="新闻政策分类"
+      />
 
       {hasError && (
         <p className="mb-3 text-sm text-amber-500">{data?.lastError}</p>
@@ -123,12 +100,12 @@ export default function PolicyNewsPage() {
           加载中…
         </div>
       ) : items.length === 0 ? (
-        <div className="flex min-h-[200px] items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900/50 text-zinc-500">
+        <div className="og-card-elev flex min-h-[200px] items-center justify-center rounded-[length:var(--og-radius-panel)] border border-zinc-800 bg-zinc-900/50 text-zinc-500">
           暂无该分类条目；若已配置 FreshRSS，请稍后刷新。
         </div>
       ) : expandedItem ? (
         <div
-          className="flex min-h-[80vh] flex-col overflow-hidden rounded-lg border border-zinc-700 bg-zinc-900 shadow-xl"
+          className="og-card-elev flex min-h-[80vh] flex-col overflow-hidden rounded-[length:var(--og-radius-panel)] border border-zinc-700 bg-zinc-900"
           role="dialog"
           aria-modal="true"
           aria-label="文章全文"
@@ -190,7 +167,7 @@ export default function PolicyNewsPage() {
                 onClick={() => setExpandedItem(it)}
                 onMouseEnter={() => setHoveredId(it.id)}
                 onMouseLeave={() => setHoveredId(null)}
-                className="flex min-h-[10rem] flex-col overflow-hidden rounded-md border border-zinc-800 bg-zinc-900/50 text-left transition-colors hover:border-zinc-700 hover:bg-[#2563eb]/35"
+                className="og-card-elev flex min-h-[10rem] flex-col overflow-hidden rounded-[length:var(--og-radius-panel)] border border-zinc-800 bg-zinc-900/50 text-left transition-colors hover:border-zinc-700 hover:bg-[#2563eb]/35"
               >
                 {showThumbnail && (
                   <div className="aspect-[2/1] w-full shrink-0 bg-zinc-800">

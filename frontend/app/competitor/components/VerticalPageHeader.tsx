@@ -27,13 +27,13 @@ export function VerticalPageHeader({
 }: Props) {
   const hasScale = Boolean(report) || Boolean(navCompanies?.length);
   return (
-    <div className="competitor-page-header shrink-0 px-6 pb-3 pt-6 md:px-8 md:pt-8">
+    <div className="competitor-page-header shrink-0 pl-[var(--og-main-pad)] pr-[var(--og-settings-fab-reserve)] pb-3 pt-[var(--og-main-pad)]">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-3">
           <h1 className="shrink-0 text-2xl font-semibold tracking-tight text-zinc-100">纵向对比</h1>
           <Link
             href={competitorReportHref()}
-            className="hidden shrink-0 rounded-md border border-zinc-700/80 px-2.5 py-1 text-xs text-zinc-400 transition hover:border-zinc-500 hover:text-zinc-200 sm:inline-block"
+            className="hidden shrink-0 rounded-[length:var(--og-radius-control)] border border-zinc-700/80 px-2.5 py-1 text-xs text-zinc-400 transition hover:border-zinc-500 hover:text-zinc-200 sm:inline-block"
           >
             返回竞品财报
           </Link>

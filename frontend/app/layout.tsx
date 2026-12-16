@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import "./globals.css";
+import "./styles/theme.css";
 import AuthGuard from "./components/AuthGuard";
+import { ThemeProvider } from "./contexts/ThemeContext";
+import { THEME_BOOTSTRAP_SCRIPT } from "./lib/theme";
 
 export async function generateMetadata(): Promise<Metadata> {
   const headersList = await headers();
@@ -44,9 +47,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="zh-CN">
+    <html lang="zh-CN" suppressHydrationWarning className="dark">
       <body className="min-h-screen antialiased">
-        <AuthGuard>{children}</AuthGuard>
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP_SCRIPT }} />
+        <ThemeProvider>
+          <AuthGuard>{children}</AuthGuard>
+        </ThemeProvider>
       </body>
     </html>
   );

@@ -20,7 +20,7 @@ export function ChartPanel({
     <FadeInView delayMs={delayMs} immediate>
       <div
         className={
-          "flex flex-col rounded-lg border border-zinc-800/80 bg-zinc-900/45 p-3 sm:p-4 md:p-5 " +
+          "flex flex-col og-card-elev rounded-[length:var(--og-radius-panel)] border border-zinc-800/80 bg-zinc-900/45 p-3 sm:p-4 md:p-5 " +
           height +
           " " +
           className

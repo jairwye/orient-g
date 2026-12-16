@@ -66,7 +66,7 @@ export function VerticalPdfViewer({
 
   const shellClass = fullscreen
     ? `flex min-h-0 flex-1 flex-col overflow-hidden bg-zinc-950 ${className}`
-    : `overflow-hidden rounded-lg border border-zinc-800 bg-zinc-950 ${className}`;
+    : `overflow-hidden og-card-elev rounded-[length:var(--og-radius-panel)] border border-zinc-800 bg-zinc-950 ${className}`;
 
   const frameClass = fullscreen ? "min-h-0 w-full flex-1 bg-white" : "h-[min(85vh,1200px)] w-full bg-white";
 

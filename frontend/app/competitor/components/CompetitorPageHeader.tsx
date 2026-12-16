@@ -25,7 +25,7 @@ export function CompetitorPageHeader({
   const showSwitcher = editions.length > 1;
 
   return (
-    <div className="competitor-page-header relative z-30 shrink-0 px-6 pb-3 pt-6 md:px-8 md:pt-8">
+    <div className="competitor-page-header relative z-30 shrink-0 pl-[var(--og-main-pad)] pr-[var(--og-settings-fab-reserve)] pb-3 pt-[var(--og-main-pad)]">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <div className="flex shrink-0 items-baseline gap-3">
           <h1 className="shrink-0 text-2xl font-semibold tracking-tight text-zinc-100">

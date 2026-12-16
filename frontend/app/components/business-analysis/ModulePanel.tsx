@@ -1,12 +1,14 @@
 import type { ReactNode } from "react";
+import { BUSINESS_PANEL } from "../../lib/business_chart_colors";
+import { OG_FLUID_LAYOUT } from "../../lib/fluid_type";
 
 /**
- * 统一的图表卡片外壳：与模块 3 的卡片风格一致
- * （深蓝渐变底 + 天蓝描边 + 青色加粗标题）
+ * 统一的图表卡片外壳：对齐旧版经营数据页（zinc 边框 + 半透明底 + zinc 标题）。
+ * 默认高度接 --og-chart-min-h（可缩有下限）；防字叠：min-w-0 / overflow-hidden / truncate。
  */
 export function ModulePanel({
   title,
-  height = "h-[220px]",
+  height = OG_FLUID_LAYOUT.chartMinH,
   right,
   children,
 }: {
@@ -16,17 +18,12 @@ export function ModulePanel({
   children: ReactNode;
 }) {
   return (
-    <div
-      className={
-        "flex flex-col rounded-xl border border-sky-900/40 bg-gradient-to-br from-[#0a1421] to-[#0d1b2c] p-4 " +
-        height
-      }
-    >
-      <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
-        <h3 className="text-sm font-bold text-cyan-300">{title}</h3>
-        {right}
+    <div className={`flex min-w-0 flex-col overflow-hidden ${BUSINESS_PANEL.cardPad} ${height}`}>
+      <div className="mb-[var(--og-space-3)] flex min-w-0 shrink-0 items-center justify-between gap-[var(--og-space-2)]">
+        <h3 className={`min-w-0 truncate ${BUSINESS_PANEL.title}`}>{title}</h3>
+        {right ? <div className="min-w-0 shrink-0">{right}</div> : null}
       </div>
-      <div className="min-h-0 flex-1">{children}</div>
+      <div className="min-h-0 min-w-0 flex-1">{children}</div>
     </div>
   );
 }

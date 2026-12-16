@@ -57,10 +57,18 @@ export function useProjectDetail(project: string | null) {
       setData(null);
       return;
     }
+    let cancelled = false;
     setLoading(true);
     fetchJson<ProjectDetailPayload>(`/api/business-analysis/project-detail?project=${encodeURIComponent(project)}`)
-      .then(setData)
-      .finally(() => setLoading(false));
+      .then((d) => {
+        if (!cancelled) setData(d);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [project]);
 
   return { data, loading };

@@ -12,9 +12,12 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { BusinessTabHeader } from "@/app/components/BusinessTabHeader";
+import { BUSINESS_CHART_COLORS, CHART_CHROME } from "@/app/lib/business_chart_colors";
+import { OG_FLUID_SPACE } from "@/app/lib/fluid_type";
 
 /** 与经营数据页一致的蓝色 */
-const CHART_BLUE = "#2563eb";
+const CHART_BLUE = BUSINESS_CHART_COLORS.current;
 
 /** 每隔 3 个数据点显示一个亮点：白圈蓝底 */
 function DotEveryThird(props: { cx?: number; cy?: number; index?: number }) {
@@ -35,7 +38,15 @@ function DotEveryThird(props: { cx?: number; cy?: number; index?: number }) {
 const DEFAULT_DAYS = 60;
 const MIN_VISIBLE_DAYS = 7;
 const WHEEL_ZOOM_FACTOR = 1.15;
-const CURRENCY_LABELS: Record<"usd" | "eur" | "jpy", string> = {
+
+const CURRENCY_TABS = [
+  { key: "usd", label: "美元/人民币" },
+  { key: "eur", label: "欧元/人民币" },
+  { key: "jpy", label: "日元/人民币" },
+] as const;
+type CurrencyKey = (typeof CURRENCY_TABS)[number]["key"];
+
+const CURRENCY_LABELS: Record<CurrencyKey, string> = {
   usd: "美元/人民币",
   eur: "欧元/人民币",
   jpy: "日元/人民币",
@@ -55,7 +66,7 @@ export default function ExchangePage() {
   const [raw, setRaw] = useState<HistoryPoint[]>([]);
   const [loading, setLoading] = useState(true);
   const [, setStatus] = useState<FetchStatus | null>(null);
-  const [currency, setCurrency] = useState<"usd" | "eur" | "jpy">("usd");
+  const [currency, setCurrency] = useState<CurrencyKey>("usd");
   const [brushRange, setBrushRange] = useState<{ startIndex: number; endIndex: number } | null>(null);
   const [isPanning, setIsPanning] = useState(false);
   const chartContainerRef = useRef<HTMLDivElement>(null);
@@ -228,13 +239,14 @@ export default function ExchangePage() {
 
   if (loading) {
     return (
-      <div className="flex h-full min-h-0 flex-col p-6 md:p-8">
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">汇率变动趋势</h1>
-            <p className="mt-1 text-sm text-zinc-500">数据自 2025-04-02 起，来源于三方api</p>
-          </div>
-        </div>
+      <div className={`flex h-full min-h-0 flex-col ${OG_FLUID_SPACE.mainPad}`}>
+        <BusinessTabHeader
+          title="汇率变动趋势"
+          tabs={CURRENCY_TABS}
+          active={currency}
+          onChange={setCurrency}
+          ariaLabel="汇率币种"
+        />
         <div className="flex flex-1 items-center justify-center rounded-xl bg-zinc-900/30 text-zinc-500">
           加载中…
         </div>
@@ -243,33 +255,14 @@ export default function ExchangePage() {
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col p-6 md:p-8">
-      <div className="shrink-0 mb-6 pr-8 md:pr-10">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">汇率变动趋势</h1>
-            <p className="mt-1 text-sm text-zinc-500">数据自 2025-04-02 起，来源于三方api</p>
-          </div>
-          <div className="flex shrink-0 overflow-hidden rounded-lg border border-zinc-600">
-            {(["usd", "eur", "jpy"] as const).map((c, i) => (
-              <button
-                key={c}
-                type="button"
-                onClick={() => setCurrency(c)}
-                className={`px-4 py-2 text-sm font-medium transition-all ${
-                  i === 0 ? "rounded-l-md" : i === 2 ? "rounded-r-md" : ""
-                } ${
-                  currency === c
-                    ? "bg-[#2563eb]/35 text-white"
-                    : "bg-zinc-800/80 text-zinc-400 hover:bg-zinc-700 hover:text-zinc-200"
-                }`}
-              >
-                {CURRENCY_LABELS[c]}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
+    <div className={`flex h-full min-h-0 flex-col ${OG_FLUID_SPACE.mainPad}`}>
+      <BusinessTabHeader
+        title="汇率变动趋势"
+        tabs={CURRENCY_TABS}
+        active={currency}
+        onChange={setCurrency}
+        ariaLabel="汇率币种"
+      />
 
       <div className="flex-1 min-h-0">
         {chartData.length < 2 ? (
@@ -323,23 +316,23 @@ export default function ExchangePage() {
                 </defs>
                 <CartesianGrid
                   strokeDasharray="3 3"
-                  stroke="rgba(255,255,255,0.14)"
+                  stroke={CHART_CHROME.gridSoft}
                   vertical={true}
                   horizontal={true}
                 />
                 <XAxis
                   dataKey="date"
-                  tick={{ fill: "#a1a1aa", fontSize: 11 }}
+                  tick={{ fill: CHART_CHROME.axisText, fontSize: 11 }}
                   tickLine={false}
-                  axisLine={{ stroke: "rgba(255,255,255,0.08)" }}
+                  axisLine={{ stroke: CHART_CHROME.axisLineSoft }}
                   interval={0}
                   tickFormatter={xAxisTickFormatter}
                 />
                 <YAxis
                   width={40}
-                  tick={{ fill: "#a1a1aa", fontSize: 11 }}
+                  tick={{ fill: CHART_CHROME.axisText, fontSize: 11 }}
                   tickLine={false}
-                  axisLine={{ stroke: "rgba(255,255,255,0.08)" }}
+                  axisLine={{ stroke: CHART_CHROME.axisLineSoft }}
                   tickFormatter={(v) => (Number.isFinite(v) ? String(v) : "")}
                   domain={["auto", "auto"]}
                   tickCount={6}
@@ -386,17 +379,17 @@ export default function ExchangePage() {
               <ComposedChart data={chartData} margin={{ top: 0, right: 16, left: 40, bottom: 0 }}>
                 <XAxis dataKey="date" hide />
                 <YAxis width={0} hide domain={["auto", "auto"]} />
-                <Line type="monotone" dataKey="value" stroke="rgba(255,255,255,0.2)" dot={false} legendType="none" />
+                <Line type="monotone" dataKey="value" stroke={CHART_CHROME.brushSpark} dot={false} legendType="none" />
                 <Brush
                   dataKey="date"
                   height={32}
-                  stroke="rgba(255,255,255,0.12)"
-                  fill="rgba(39,39,42,0.6)"
+                  stroke={CHART_CHROME.brushStroke}
+                  fill={CHART_CHROME.brushFill}
                   traveller={(props: { x?: number; y?: number; width?: number; height?: number }) => (
                     <rect
                       {...props}
-                      fill="rgba(37,99,235,0.5)"
-                      stroke="rgba(255,255,255,0.25)"
+                      fill={CHART_CHROME.brushTravellerFill}
+                      stroke={CHART_CHROME.brushTravellerStroke}
                       strokeWidth={1}
                     />
                   )}

@@ -1,0 +1,655 @@
+/**
+ * 全站外观：html.dark（默认）/ html.light
+ * 语义 token（--og-*）驱动壳层；html.light 下再 remap 常见 zinc 工具类以覆盖存量页面。
+ */
+
+html.dark,
+html:not(.light) {
+  color-scheme: dark;
+
+  --og-bg: #09090b; /* zinc-950 */
+  --og-surface: #18181b; /* zinc-900 */
+  --og-surface-muted: rgb(24 24 27 / 0.5);
+  --og-surface-nested: rgb(9 9 11 / 0.5);
+  --og-surface-hover: #27272a; /* zinc-800 */
+  --og-surface-active: #3f3f46; /* zinc-700 */
+  --og-border: #27272a; /* zinc-800 */
+  --og-border-strong: #3f3f46; /* zinc-700 */
+  --og-text: #f4f4f5; /* zinc-100 */
+  --og-text-secondary: #d4d4d8; /* zinc-300 */
+  --og-text-muted: #a1a1aa; /* zinc-400 */
+  --og-text-faint: #71717a; /* zinc-500 */
+
+  /* 经营表格：sticky 表头/末行不透明底 = 内容框 zinc-900/50 叠在页面 zinc-950 上的合成色，与中间数据行同色 */
+  --og-table-surface: #111113;
+  /* 可展开行小箭头：深色纯白 */
+  --og-expand-chevron: #ffffff;
+  /* 展开子行斑马纹 / hover：站点蓝 #2563eb（= BUSINESS_CHART_COLORS.actual）低透明度叠加 */
+  --og-zebra-bg: rgb(37 99 235 / 0.1);
+  --og-zebra-hover: rgb(37 99 235 / 0.2);
+
+  --og-scrollbar-thumb: rgba(161, 161, 170, 0.55);
+  --og-scrollbar-thumb-hover: rgba(244, 244, 245, 0.95);
+  --og-scrollbar-thumb-active: #fafafa;
+  --og-scrollbar-ff-thumb: rgba(212, 212, 216, 0.75);
+  --og-scrollbar-ff-track: rgba(39, 39, 42, 0.4);
+
+  /* 经营页签（BUSINESS_TAB） */
+  --biz-tab-rail: #27272a;
+  --biz-tab-idle: #71717a;
+  --biz-tab-hover: #d4d4d8;
+  --biz-tab-active: #f4f4f5;
+  --biz-tab-accent: #2563eb;
+
+  --og-settings-shadow: 0 12px 40px rgb(0 0 0 / 0.45);
+  /* 底框阴影：深色无阴影；浅色见 html.light --og-panel-shadow */
+  --og-panel-shadow: none;
+  --og-shadow-card: var(--og-panel-shadow);
+  /* 满屏壳 overflow:clip 时给阴影留的外溢余量（深色无阴影，值无影响） */
+  --og-shadow-bleed: 8px;
+  /* 设置 FAB 弹出层：真正透明底，靠边框 + blur 保可读 */
+  --og-panel-bg: transparent;
+
+  /* —— 强调正文（原 text-white：KPI 主数等） —— */
+  --og-text-strong: #ffffff;
+
+  /* —— 图表 chrome（轴/网格/刻度/Tooltip）：深色 = 历史写死值，保持不变 —— */
+  --og-chart-axis-text: #a1a1aa;
+  --og-chart-axis-line: #3f3f46;
+  --og-chart-grid: #27272a;
+  --og-chart-axis-line-soft: rgba(255, 255, 255, 0.08);
+  --og-chart-grid-soft: rgba(255, 255, 255, 0.14);
+  --og-chart-spark-line: #a1a1aa;
+  /* 表内双向条零轴细线（原 bg-white/15） */
+  --og-chart-zero-line: rgba(255, 255, 255, 0.15);
+  /* 上年同期短刻度 / 资金占比柱刻度线 */
+  --og-chart-prev-tick: #e4e4e7;
+  /* 横向条底轨（利润驱动树图等）：深色 = 历史 BUSINESS_CHART_COLORS.previous（不变） */
+  --og-chart-track: #3f3f46;
+  --og-funds-tick: #ffffff;
+  --og-chart-tooltip-bg: #18181b;
+  --og-chart-tooltip-border: #52525b;
+  --og-chart-tooltip-text: #e4e4e7;
+  --og-chart-tooltip-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.3);
+  /* 汇率 Brush（范围选择器） */
+  --og-brush-stroke: rgba(255, 255, 255, 0.12);
+  --og-brush-fill: rgba(39, 39, 42, 0.6);
+  --og-brush-traveller-fill: rgba(37, 99, 235, 0.5);
+  --og-brush-traveller-stroke: rgba(255, 255, 255, 0.25);
+  --og-brush-spark: rgba(255, 255, 255, 0.2);
+
+  /* —— 利润驱动叠层揭示 / 树图 —— */
+  --og-reveal-layer-bg: #09090b;
+  --og-reveal-handle-bg: #09090b;
+  --og-tree-label-strong: #f3f4f6;
+  --og-tree-label: #d4d4d8;
+  --og-tree-value: #9ca3af;
+  --og-tree-value-strong: #d1d5db;
+  --og-tree-neg-text: #fdba74;
+  --og-tree-link: #4b5563;
+  --og-tree-btn-bg: #18181b;
+  --og-tree-btn-stroke: #52525b;
+  --og-tree-btn-text: #d4d4d8;
+
+  /* —— 竞品财报顶部刻度（ProgressScale / VerticalProgressScale）：深色 = 历史 Tailwind 值（不变） —— */
+  --og-scale-label-active: #bfdbfe; /* blue-200 */
+  --og-scale-label-idle: #71717a; /* zinc-500 */
+  --og-scale-label-hover: #a1a1aa; /* zinc-400 */
+  --og-scale-dot-bg: #27272a; /* zinc-800 */
+  --og-scale-dot-border: #52525b; /* zinc-600 */
+  --og-scale-dot-border-hover: #a1a1aa; /* zinc-400 */
+  --og-scale-sub-dot: #52525b; /* zinc-600 */
+  --og-scale-sub-dot-hover: #a1a1aa; /* zinc-400 */
+  --og-scale-dot-bg-hover: #27272a; /* = dot-bg，深色 hover 不变 */
+  --og-scale-active-size: 0.625rem; /* = h-2.5 */
+  --og-scale-active-sub-size: 0.5rem; /* = h-2 */
+  --og-scale-active-sub-bg: #60a5fa; /* blue-400 */
+  /* 图内文字：近白标签 / 参考线标签 */
+  --og-chart-label-on-fill: #f4f4f5;
+  --og-chart-ref-label: #71717a;
+
+  /* 项目核算左侧项目签横向弹出条底：深色 = 原 bg-zinc-950/85（不变） */
+  --og-tagpop-bg: rgb(9 9 11 / 0.85);
+}
+
+html.light {
+  color-scheme: light;
+
+  /* 略偏冷灰底，卡片纯白抬起 */
+  --og-bg: #f0f0f2;
+  --og-surface: #ffffff;
+  --og-surface-muted: rgb(255 255 255 / 0.88);
+  --og-surface-nested: rgb(244 244 245 / 0.95);
+  --og-surface-hover: #e8e8eb;
+  --og-surface-active: #dcdce0;
+  /* 边框略加深，浅色下可辨 */
+  --og-border: #d4d4d8; /* zinc-300 */
+  --og-border-strong: #a1a1aa; /* zinc-400 */
+  /*
+   * 浅色字阶：相对白底抬高对比；禁用/次要仍可读（勿再落到 zinc-400 级）。
+   * 深色 html.dark 字阶不受影响。
+   */
+  --og-text: #09090b; /* zinc-950 */
+  --og-text-secondary: #18181b; /* zinc-900 */
+  --og-text-muted: #27272a; /* zinc-800 */
+  --og-text-faint: #3f3f46; /* zinc-700 */
+
+  /* 经营表格 sticky 底：内容框在浅色下 remap 为纯白 */
+  --og-table-surface: #ffffff;
+  /* 可展开行小箭头：白色在白底不可见 → 取仍 ≥4.5:1 的最浅灰 zinc-500 */
+  --og-expand-chevron: #71717a;
+  --og-zebra-bg: rgb(37 99 235 / 0.07);
+  --og-zebra-hover: rgb(37 99 235 / 0.14);
+
+  --og-scrollbar-thumb: rgba(63, 63, 70, 0.5);
+  --og-scrollbar-thumb-hover: rgba(39, 39, 42, 0.88);
+  --og-scrollbar-thumb-active: #18181b;
+  --og-scrollbar-ff-thumb: rgba(63, 63, 70, 0.7);
+  --og-scrollbar-ff-track: rgba(228, 228, 231, 0.7);
+
+  --biz-tab-rail: #d4d4d8;
+  --biz-tab-idle: #3f3f46; /* zinc-700：未选页签可读 */
+  --biz-tab-hover: #18181b;
+  --biz-tab-active: #09090b;
+  --biz-tab-accent: #2563eb;
+
+  --og-settings-shadow:
+    0 1px 0 rgb(24 24 27 / 0.04),
+    6px 14px 32px -6px rgb(24 24 27 / 0.12),
+    0 4px 10px -2px rgb(24 24 27 / 0.05);
+  /*
+   * 全站底框阴影（挂 .og-card-elev / BUSINESS_PANEL）——只改这一个变量即可整站切换。
+   * 右/下外延 = x + spread + blur；须 ≤ 主区右边距 --og-main-pad-r（0.25rem=4px，≥768px 为 6px），
+   * 否则会被壳/main 的裁切截断。满屏壳另有 --og-shadow-bleed（og-clip-shadow）兜底。
+   *
+   * 当前启用 B「四周均匀轻晕」（无方向，右/左/上 ≈3px，下 ≈4px，最不易被裁）。
+   */
+  --og-panel-shadow:
+    0 0 0 1px rgb(24 24 27 / 0.04),
+    0 1px 3px rgb(24 24 27 / 0.08),
+    0 2px 4px -1px rgb(24 24 27 / 0.06);
+  /*
+   * 备选 A「轻柔右下」（保留左上打光方向，外延压到 4px；此前默认）：
+   *   0 1px 2px rgb(24 24 27 / 0.06), 1px 1px 3px rgb(24 24 27 / 0.07), 1px 3px 5px -2px rgb(24 24 27 / 0.12);
+   * 备选 C「仅下沿」（左右几乎无影，纯向下一条细影，最克制）：
+   *   0 1px 0 rgb(24 24 27 / 0.05), 0 2px 4px -2px rgb(24 24 27 / 0.14);
+   * 备选 D「原左上打光·缩小版」（方向感最强，右外延 6px，需 ≥768px 的 pad-r 或壳 bleed）：
+   *   1px 1px 2px rgb(24 24 27 / 0.07), 2px 3px 5px -1px rgb(24 24 27 / 0.08), 3px 4px 8px -4px rgb(24 24 27 / 0.16);
+   * （原值 8px 10px 24px -6px：右外延 26px，必被截断）
+   */
+  --og-shadow-card: var(--og-panel-shadow);
+  --og-shadow-bleed: 8px;
+  /* 设置 FAB 弹出层：真正透明底，靠边框 + blur 保可读 */
+  --og-panel-bg: transparent;
+
+  --og-text-strong: #09090b;
+
+  /* —— 图表 chrome：浅色加深，保证白底对比度 —— */
+  --og-chart-axis-text: #3f3f46; /* zinc-700 */
+  --og-chart-axis-line: #a1a1aa; /* zinc-400 */
+  --og-chart-grid: #d4d4d8; /* zinc-300 */
+  --og-chart-axis-line-soft: rgba(24, 24, 27, 0.28);
+  --og-chart-grid-soft: rgba(24, 24, 27, 0.16);
+  --og-chart-spark-line: #71717a;
+  --og-chart-zero-line: rgba(24, 24, 27, 0.25);
+  /* 上年刻度：深中性灰，压在蓝柱 / 白底上均清晰 */
+  --og-chart-prev-tick: #27272a; /* zinc-800 */
+  /* 横向条底轨：zinc-200，与浅色滚动条轨 / Brush 底同源，干净不脏 */
+  --og-chart-track: #e4e4e7;
+  --og-funds-tick: #18181b; /* zinc-900 */
+  --og-chart-tooltip-bg: #ffffff;
+  --og-chart-tooltip-border: #a1a1aa;
+  --og-chart-tooltip-text: #18181b;
+  --og-chart-tooltip-shadow: 0 6px 14px -4px rgb(24 24 27 / 0.2);
+  /* Brush：轨道沿用滚动条浅色轨 (228 228 231)、滑块偏淡蓝，避免深色大块 */
+  --og-brush-stroke: #a1a1aa;
+  --og-brush-fill: rgba(228, 228, 231, 0.7);
+  --og-brush-traveller-fill: rgba(37, 99, 235, 0.3);
+  --og-brush-traveller-stroke: rgba(37, 99, 235, 0.65);
+  --og-brush-spark: rgba(24, 24, 27, 0.3);
+
+  /* 叠层揭示：层底 / 把手底 = 与其它卡片同一白面板 */
+  --og-reveal-layer-bg: #ffffff;
+  --og-reveal-handle-bg: #ffffff;
+  --og-tree-label-strong: #09090b;
+  --og-tree-label: #27272a;
+  --og-tree-value: #52525b;
+  --og-tree-value-strong: #3f3f46;
+  --og-tree-neg-text: #c2410c;
+  --og-tree-link: #a1a1aa;
+  --og-tree-btn-bg: #ffffff;
+  --og-tree-btn-stroke: #a1a1aa;
+  --og-tree-btn-text: #27272a;
+
+  /* 竞品财报顶部刻度：浅色加深（蓝字 blue-700 / 灰字 zinc-600~800），保证白底可读 */
+  --og-scale-label-active: #1d4ed8; /* blue-700 */
+  --og-scale-label-idle: #52525b; /* zinc-600 */
+  --og-scale-label-hover: #18181b; /* zinc-900 */
+  /*
+   * 圆点须"实心深灰"：此前填充 zinc-200(#e4e4e7) 与页底 #f0f0f2 几乎同色（≈1.1:1），
+   * 8px 圆只剩 1px 细环，视觉上等于隐身。改为 zinc-500 实心 + zinc-700 描边。
+   */
+  --og-scale-dot-bg: #71717a; /* zinc-500 */
+  --og-scale-dot-border: #3f3f46; /* zinc-700 */
+  --og-scale-dot-border-hover: #09090b; /* zinc-950 */
+  --og-scale-dot-bg-hover: #3f3f46; /* zinc-700 */
+  --og-scale-sub-dot: #71717a; /* zinc-500 */
+  --og-scale-sub-dot-hover: #27272a; /* zinc-800 */
+  /* 当前项：站点蓝，比未选中点明显更大（深色为 10px/8px，浅色 14px/10px） */
+  --og-scale-active-size: 0.875rem;
+  --og-scale-active-sub-size: 0.625rem;
+  --og-scale-active-sub-bg: #2563eb; /* blue-600 */
+  /* 图内文字：柱内白字需压在有色柱上，浅色用更深字以防浅柱不可读；参考线标签加深 */
+  --og-chart-label-on-fill: #09090b;
+  --og-chart-ref-label: #3f3f46;
+
+  /* 项目签弹出条：原浅色 = bg-zinc-950/85 → rgb(255 255 255 / 0.94)；降一档更透明 0.94 → 0.75（blur 保可读） */
+  --og-tagpop-bg: rgb(255 255 255 / 0.75);
+}
+
+/* 竞品财报：多数图 tick={{fontSize}} 覆盖了 fill → 回落 recharts 默认 #666；浅色统一走主题轴字色 */
+html.light .competitor-canvas .recharts-cartesian-axis-tick-value,
+html.light .competitor-canvas .recharts-polar-angle-axis-tick-value {
+  fill: var(--og-chart-axis-text) !important;
+}
+
+html.dark body,
+html:not(.light) body {
+  background-color: var(--og-bg);
+  color: var(--og-text);
+}
+
+html.light body {
+  background-color: var(--og-bg);
+  color: var(--og-text);
+}
+
+/*
+ * 经营表格展开子行斑马纹：站点蓝低透明度，整行（tr）左右渐消——两端透明、中间最浓。
+ * 渐变画在 <tr> 的 background-image 上，浏览器按整行宽度连续铺开（sticky 列不受影响，单元格本身无底色）。
+ * 渐消起止比例统一在此管理。hover 同样渐消（同比例，颜色更浓一档）。
+ */
+:root {
+  --og-zebra-fade-in: 14%;
+  --og-zebra-fade-out: 86%;
+}
+.og-zebra-row {
+  background-image: linear-gradient(
+    to right,
+    transparent,
+    var(--og-zebra-bg) var(--og-zebra-fade-in),
+    var(--og-zebra-bg) var(--og-zebra-fade-out),
+    transparent
+  );
+}
+.og-row-hover:hover {
+  background-image: linear-gradient(
+    to right,
+    transparent,
+    var(--og-zebra-hover) var(--og-zebra-fade-in),
+    var(--og-zebra-hover) var(--og-zebra-fade-out),
+    transparent
+  );
+}
+
+/* —— 壳层语义类（DashboardLayout / 设置面板） —— */
+.og-shell {
+  background-color: var(--og-bg);
+  color: var(--og-text);
+}
+.og-sidebar {
+  background-color: var(--og-surface);
+  border-color: var(--og-border);
+  color: var(--og-text);
+}
+.og-panel {
+  background-color: var(--og-panel-bg);
+  border-color: var(--og-border);
+  color: var(--og-text);
+  /* 透明底：轻 blur + 细阴影，避免实心卡片感 */
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+/* 经营/竞品/AI 等底框：浅色挂左上打光阴影（右下投影） */
+.og-card-elev {
+  box-shadow: var(--og-shadow-card);
+}
+/* 文件夹签（TabCarouselPanel 选中签）：同一阴影，clip-path 裁掉底边，
+ * 只留 上/左/右 外沿，避免签底的影压在下方内容框顶边上形成横线 */
+.og-card-elev-tab {
+  box-shadow: var(--og-shadow-card);
+  clip-path: inset(-8px -8px 0 -8px);
+}
+/*
+ * 满屏壳 / 总览行的「裁切但给阴影留位」：overflow:hidden 会把贴边卡片的阴影截断；
+ * overflow:clip + overflow-clip-margin 仍裁内容溢出，但向外多放 --og-shadow-bleed。
+ * 不支持 clip 的旧浏览器回落 overflow:hidden（与改前一致）。
+ */
+.og-clip-shadow {
+  overflow: hidden;
+  overflow: clip;
+  overflow-clip-margin: var(--og-shadow-bleed, 8px);
+}
+
+/* 强调正文：深色纯白（原 text-white），浅色近黑 */
+.og-text-strong {
+  color: var(--og-text-strong);
+}
+
+/* 利润驱动叠层揭示的两层底：深色 zinc-950（不变），浅色与其它卡片同白 */
+.og-reveal-layer {
+  background-color: var(--og-reveal-layer-bg);
+}
+
+/*
+ * AI 内网 / 汇报助理 输入卡（COMPOSER_SHELL_CLASS）：深色保留 Tailwind 写死阴影不变；
+ * 浅色统一走 --og-panel-shadow（克制轻晕），并去掉深色 ring；focus 仅加一圈极淡站点蓝描边，无发光。
+ */
+html.light .og-composer-shell {
+  box-shadow: var(--og-panel-shadow);
+  border-color: #d4d4d8 !important; /* zinc-300，与全站浅色面板边框一致 */
+}
+html.light .og-composer-shell:focus-within {
+  box-shadow:
+    var(--og-panel-shadow),
+    0 0 0 1px rgb(37 99 235 / 0.3);
+  border-color: rgb(37 99 235 / 0.45) !important;
+}
+
+/* 框内再嵌框：只保留最外层阴影，避免叠影发脏 */
+.og-card-elev .og-card-elev {
+  box-shadow: none;
+}
+
+/* 右上角悬浮设置：仅图标，无底无框；浅线浅色、存在感克制 */
+.og-settings-fab {
+  background-color: transparent;
+  border: none;
+  box-shadow: none;
+  color: var(--og-text-faint);
+  opacity: 0.58;
+}
+.og-settings-fab:hover,
+.og-settings-fab[aria-expanded="true"] {
+  background-color: transparent;
+  color: var(--og-text-muted);
+  opacity: 0.92;
+}
+.og-settings-fab:focus-visible {
+  opacity: 1;
+}
+
+/*
+ * 浅色：remap 存量 zinc 工具类（覆盖绝大多数页面壳/卡/字色）。
+ * 图表系列色由 business_chart_colors getter 切换，不在此硬反转蓝/绿。
+ * 关键：底色必须先变浅，再把字色压深——否则会出现「深字压在未 remap 的深底上」看不见。
+ */
+html.light .bg-zinc-950 {
+  background-color: #f0f0f2 !important;
+}
+html.light .bg-zinc-950\/50 {
+  background-color: rgb(240 240 242 / 0.55) !important;
+}
+html.light .bg-zinc-950\/40 {
+  background-color: rgb(240 240 242 / 0.7) !important;
+}
+html.light .bg-zinc-950\/60 {
+  background-color: rgb(255 255 255 / 0.92) !important;
+}
+html.light .bg-zinc-950\/95 {
+  background-color: rgb(255 255 255 / 0.96) !important;
+}
+html.light .bg-zinc-900 {
+  background-color: #ffffff !important;
+}
+html.light .bg-zinc-900\/80 {
+  background-color: rgb(255 255 255 / 0.92) !important;
+}
+html.light .bg-zinc-900\/55 {
+  background-color: rgb(255 255 255 / 0.88) !important;
+}
+html.light .bg-zinc-900\/50 {
+  background-color: #ffffff !important;
+}
+html.light .bg-zinc-900\/40 {
+  background-color: rgb(255 255 255 / 0.9) !important;
+}
+/* 竞品财报等页用到、但此前未 remap 的半透明深底（浅色下否则呈脏灰） */
+html.light .bg-zinc-900\/90 {
+  background-color: rgb(255 255 255 / 0.96) !important;
+}
+html.light .bg-zinc-900\/60 {
+  background-color: rgb(255 255 255 / 0.9) !important;
+}
+html.light .bg-zinc-900\/45 {
+  background-color: rgb(255 255 255 / 0.92) !important;
+}
+html.light .bg-zinc-900\/35 {
+  background-color: rgb(255 255 255 / 0.85) !important;
+}
+html.light .bg-zinc-950\/85,
+html.light .bg-zinc-950\/80 {
+  background-color: rgb(255 255 255 / 0.94) !important;
+}
+html.light .bg-zinc-950\/55 {
+  background-color: rgb(244 244 245 / 0.9) !important;
+}
+html.light .bg-zinc-950\/35,
+html.light .bg-zinc-950\/30 {
+  background-color: rgb(244 244 245 / 0.8) !important;
+}
+html.light .bg-zinc-900\/30 {
+  background-color: rgb(255 255 255 / 0.82) !important;
+}
+html.light .bg-zinc-900\/25 {
+  background-color: rgb(255 255 255 / 0.72) !important;
+}
+html.light .bg-zinc-900\/20 {
+  background-color: rgb(255 255 255 / 0.65) !important;
+}
+html.light .bg-zinc-900\/10 {
+  background-color: rgb(24 24 27 / 0.04) !important;
+}
+html.light .bg-zinc-800 {
+  background-color: #f4f4f5 !important;
+}
+html.light .bg-zinc-800\/90 {
+  background-color: rgb(244 244 245 / 0.95) !important;
+}
+html.light .bg-zinc-800\/70 {
+  background-color: rgb(244 244 245 / 0.85) !important;
+}
+html.light .bg-zinc-800\/50 {
+  background-color: rgb(228 228 231 / 0.75) !important;
+}
+html.light .bg-zinc-800\/40 {
+  background-color: rgb(228 228 231 / 0.65) !important;
+}
+html.light .bg-zinc-700 {
+  background-color: #e4e4e7 !important;
+}
+html.light .bg-zinc-700\/50 {
+  background-color: rgb(228 228 231 / 0.75) !important;
+}
+html.light .bg-zinc-700\/70 {
+  background-color: rgb(212 212 216 / 0.8) !important;
+}
+html.light .bg-zinc-600 {
+  background-color: #d4d4d8 !important;
+}
+html.light .bg-zinc-600\/70 {
+  background-color: rgb(212 212 216 / 0.75) !important;
+}
+html.light .bg-zinc-600\/80 {
+  background-color: rgb(212 212 216 / 0.85) !important;
+}
+html.light .hover\:bg-zinc-700:hover {
+  background-color: #e4e4e7 !important;
+}
+html.light .hover\:bg-zinc-800:hover {
+  background-color: #ececef !important;
+}
+html.light .hover\:bg-zinc-800\/70:hover {
+  background-color: rgb(228 228 231 / 0.9) !important;
+}
+html.light .hover\:bg-zinc-900:hover {
+  background-color: #ffffff !important;
+}
+html.light .hover\:bg-zinc-900\/50:hover {
+  background-color: rgb(244 244 245 / 0.95) !important;
+}
+html.light .hover\:bg-zinc-900\/60:hover {
+  background-color: rgb(244 244 245 / 0.98) !important;
+}
+html.light .hover\:bg-zinc-900\/10:hover {
+  background-color: rgb(24 24 27 / 0.05) !important;
+}
+/*
+ * 政策新闻 feed 卡片：深色 hover:bg-[#2563eb]/35。
+ * 浅色下常态 .bg-zinc-900/50 被 remap 为 #fff !important，且特异性高于 Tailwind 的 :hover 工具类，
+ * 导致 hover 背景被常态吞掉（无变化）。此处补 hover：纯白底上混 12% 站点蓝（≈ #e4ecfc），克制可辨；
+ * 用 color-mix 得到实色，保证 transition-colors 可平滑过渡（渐变层不参与 transition）。
+ */
+html.light .hover\:bg-\[\#2563eb\]\/35:hover {
+  background-color: color-mix(in srgb, #2563eb 12%, #ffffff) !important;
+}
+
+html.light .border-zinc-900,
+html.light .border-zinc-900\/80,
+html.light .border-zinc-900\/60,
+html.light .border-zinc-900\/50 {
+  border-color: #d4d4d8 !important;
+}
+html.light .border-zinc-800,
+html.light .border-zinc-800\/90,
+html.light .border-zinc-800\/80,
+html.light .border-zinc-800\/70,
+html.light .border-zinc-800\/40,
+html.light .border-zinc-800\/60,
+html.light .border-zinc-800\/50,
+html.light .border-zinc-800\/45 {
+  border-color: #d4d4d8 !important;
+}
+html.light .border-zinc-700,
+html.light .border-zinc-700\/70,
+html.light .border-zinc-700\/60,
+html.light .border-zinc-700\/50 {
+  border-color: #a1a1aa !important;
+}
+html.light .border-zinc-600,
+html.light .border-zinc-600\/40 {
+  border-color: #a1a1aa !important;
+}
+
+/*
+ * 正文：浅色下压深；避免仍用「深色主题的浅字」（含 KPI 主数 text-zinc-50）。
+ * 阶：50/100 主文 → 200/300 次要 → 400/500 辅助 → 600 说明（仍 ≥ zinc-700 级）。
+ */
+html.light .text-zinc-50 {
+  color: #09090b !important;
+}
+html.light .text-zinc-100 {
+  color: #09090b !important;
+}
+html.light .text-zinc-200 {
+  color: #18181b !important;
+}
+html.light .text-zinc-300 {
+  color: #27272a !important;
+}
+html.light .text-zinc-400 {
+  color: #3f3f46 !important;
+}
+html.light .text-zinc-500 {
+  color: #3f3f46 !important;
+}
+html.light .text-zinc-600 {
+  color: #27272a !important;
+}
+/* 勿 remap .text-white：KPI/色条/雷达等彩色底上的白字须保留 */
+html.light .hover\:text-zinc-50:hover,
+html.light .hover\:text-zinc-100:hover {
+  color: #09090b !important;
+}
+html.light .hover\:text-zinc-200:hover {
+  color: #18181b !important;
+}
+html.light .hover\:text-zinc-300:hover {
+  color: #18181b !important;
+}
+html.light .hover\:text-zinc-400:hover {
+  color: #27272a !important;
+}
+html.light .hover\:text-zinc-500:hover {
+  color: #18181b !important;
+}
+/* 链接触发的 hover:text-white：浅色下改为更深主文色 */
+html.light .hover\:text-white:hover {
+  color: #09090b !important;
+}
+
+html.light .placeholder-zinc-500::placeholder,
+html.light .placeholder-zinc-400::placeholder {
+  color: #52525b !important;
+}
+
+/* 禁用态：浅色下勿过灰；保留可辨认轮廓 */
+html.light .disabled\:opacity-50:disabled,
+html.light .disabled\:opacity-50[disabled] {
+  opacity: 0.62;
+}
+html.light .text-zinc-600\/70,
+html.light .text-zinc-500\/80 {
+  color: #3f3f46 !important;
+}
+
+/* 蓝系强调：浅色下去掉过深 navy 底 */
+html.light .bg-blue-950\/30,
+html.light .bg-blue-950\/25,
+html.light .bg-blue-950\/15,
+html.light .bg-blue-950\/40 {
+  background-color: rgb(37 99 235 / 0.08) !important;
+}
+html.light .border-blue-900\/50,
+html.light .border-blue-900\/45,
+html.light .border-blue-900\/40 {
+  border-color: rgb(37 99 235 / 0.28) !important;
+}
+html.light .text-blue-100,
+html.light .text-blue-100\/90,
+html.light .text-blue-200\/90 {
+  color: #1d4ed8 !important;
+}
+html.light .hover\:text-blue-100\/90:hover {
+  color: #1d4ed8 !important;
+}
+html.light .hover\:bg-blue-950\/40:hover {
+  background-color: rgb(37 99 235 / 0.1) !important;
+}
+
+/* 竞品画布 / 渐隐 */
+html.light .competitor-canvas {
+  background:
+    radial-gradient(ellipse 90% 55% at 50% -10%, rgba(37, 99, 235, 0.07), transparent 55%),
+    radial-gradient(ellipse 60% 40% at 100% 100%, rgba(22, 163, 74, 0.04), transparent 50%),
+    #f0f0f2;
+}
+html.light .competitor-scroll > .competitor-snap-panel:nth-child(even) {
+  background-color: rgba(24, 24, 27, 0.03);
+}
+html.light .competitor-h-fade--left {
+  background: linear-gradient(to right, #f0f0f2 10%, rgba(240, 240, 242, 0.85) 45%, transparent);
+}
+html.light .competitor-h-fade--right {
+  background: linear-gradient(to left, #f0f0f2 10%, rgba(240, 240, 242, 0.85) 45%, transparent);
+}
+
+/* via-zinc 渐变隔线 */
+html.light .via-zinc-800,
+html.light .via-zinc-600 {
+  --tw-gradient-to: transparent var(--tw-gradient-to-position);
+  --tw-gradient-stops:
+    var(--tw-gradient-from), #d4d4d8 var(--tw-gradient-via-position), var(--tw-gradient-to);
+}

@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { X } from "lucide-react";
+import { OgScrollArea } from "../../components/OgCustomScrollbar";
 import { MarkdownBubble } from "../../ai-interaction/MarkdownBubble";
 
 /** 知识库文档只读 Markdown 预览。关闭：右上角 X / 点遮罩 / Esc。 */
@@ -58,7 +59,7 @@ export function DocTextPreviewModal({
             <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+        <OgScrollArea className="min-h-0 flex-1" contentClassName="px-4 py-4" overflow="y">
           {loading ? (
             <p className="text-sm text-zinc-500">加载中…</p>
           ) : error ? (
@@ -70,7 +71,7 @@ export function DocTextPreviewModal({
           ) : (
             <p className="text-sm text-zinc-500">暂无可预览正文（非 Markdown/文本或尚未解析）</p>
           )}
-        </div>
+        </OgScrollArea>
       </div>
     </div>
   );

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { sanitizeRichHtml } from "@/app/utils/sanitizeHtml";
+import { OG_FLUID_SPACE } from "@/app/lib/fluid_type";
 
 type NewsItem = {
   id: string;
@@ -56,7 +57,7 @@ export default function PolicyNewsItemPage() {
 
   if (!id) {
     return (
-      <div className="p-6 md:p-8">
+      <div className={OG_FLUID_SPACE.mainPad}>
         <p className="text-zinc-500">缺少 id 参数。</p>
         <Link href="/policy-news" className="mt-2 inline-block text-zinc-400 hover:text-zinc-100">
           返回列表
@@ -67,7 +68,7 @@ export default function PolicyNewsItemPage() {
 
   if (loading) {
     return (
-      <div className="p-6 md:p-8">
+      <div className={OG_FLUID_SPACE.mainPad}>
         <div className="text-zinc-500">加载中…</div>
       </div>
     );
@@ -75,7 +76,7 @@ export default function PolicyNewsItemPage() {
 
   if (error || !item) {
     return (
-      <div className="p-6 md:p-8">
+      <div className={OG_FLUID_SPACE.mainPad}>
         <p className="text-amber-500">{error || "未找到该条目"}</p>
         <Link href="/policy-news" className="mt-2 inline-block text-zinc-400 hover:text-zinc-100">
           返回列表
@@ -87,7 +88,7 @@ export default function PolicyNewsItemPage() {
   const html = sanitizeRichHtml(item.content || item.summary || "");
 
   return (
-    <div className="p-6 md:p-8">
+    <div className={OG_FLUID_SPACE.mainPad}>
       <div className="mb-4">
         <Link
           href="/policy-news"
@@ -96,7 +97,7 @@ export default function PolicyNewsItemPage() {
           返回列表
         </Link>
       </div>
-      <article className="rounded-lg border border-zinc-800 bg-zinc-900/50 p-6">
+      <article className="og-card-elev rounded-[length:var(--og-radius-panel)] border border-zinc-800 bg-zinc-900/50 p-6">
         <h1 className="text-xl font-semibold text-zinc-100">
           <a
             href={item.link}

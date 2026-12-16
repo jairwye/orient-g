@@ -75,7 +75,7 @@ export function CompanyKpiCards({
         return (
           <FadeInView key={name || i} delayMs={i * 50}>
             <div
-              className="flex h-full flex-col rounded-lg border border-zinc-800 bg-zinc-900/50 p-4"
+              className="flex h-full flex-col og-card-elev rounded-[length:var(--og-radius-panel)] border border-zinc-800 bg-zinc-900/50 p-4"
               style={{ borderTopColor: accent, borderTopWidth: 2 }}
             >
               <div className="flex items-start justify-between gap-2">

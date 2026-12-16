@@ -35,7 +35,7 @@ export function AnalystInsightStrip({
           {insights.map((item, i) => (
             <div
               key={`${item.label}-${i}`}
-              className={`rounded-lg border p-3 ring-1 sm:p-3.5 ${TONE_STYLES[item.tone]}`}
+              className={`og-card-elev rounded-[length:var(--og-radius-panel)] border p-3 ring-1 sm:p-3.5 ${TONE_STYLES[item.tone]}`}
             >
               <p className={`text-[10px] font-medium uppercase tracking-wider ${TONE_LABEL[item.tone]}`}>
                 {item.label}

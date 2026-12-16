@@ -12,6 +12,7 @@
 | [`reference/`](reference/) | 参考 | 外部对标截图与说明（如 Kimi），**不约束实现** |
 | [`guides/`](guides/) | 手册 | 环境、排查、迁移操作（逐步迁入） |
 | [`archive/`](archive/) | 归档 | 过时方案，文首注明 superseded |
+| [`reviews/`](reviews/) | Review 记录 | 合入后 code review 的问题清单与后续要求（如 [PR #31 经营数据看板](reviews/pr31-business-analysis-followups.md)） |
 | [`specs/api/api-contract.md`](../specs/api/api-contract.md) | 契约（规制） | 前后端 API 约定；`docs/api-contract.md` 为重定向 |
 | [`agent-skills-glossary.md`](agent-skills-glossary.md) | 术语 | Skill / Tool / Prompt 对照 |
 | [`skills-guidelines.md`](skills-guidelines.md) | 指南 | 产品 Agent Skill 登记规范 |

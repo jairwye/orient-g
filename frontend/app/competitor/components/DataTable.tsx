@@ -82,8 +82,8 @@ export function DataTable({
             ? ""
             : "flex min-h-0 flex-1 flex-col overflow-hidden"
           : flowContent
-            ? "rounded-lg border border-zinc-800 bg-zinc-900/50"
-            : "overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900/50"
+            ? "og-card-elev rounded-[length:var(--og-radius-panel)] border border-zinc-800 bg-zinc-900/50"
+            : "overflow-hidden og-card-elev rounded-[length:var(--og-radius-panel)] border border-zinc-800 bg-zinc-900/50"
       }
     >
       {(title || subtitle) && !embedded ? (
@@ -206,7 +206,7 @@ export function InsightCard({
   return (
     <FadeInView delayMs={delayMs}>
       <div
-        className="rounded-lg border border-zinc-800 bg-zinc-900/50 p-4 md:p-5"
+        className="og-card-elev rounded-[length:var(--og-radius-panel)] border border-zinc-800 bg-zinc-900/50 p-4 md:p-5"
         style={accent ? { borderLeftColor: accent, borderLeftWidth: 3 } : undefined}
       >
         <p className="text-xs font-medium uppercase tracking-wide text-blue-400/90">{title}</p>

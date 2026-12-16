@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { PageDevInProgressNotice } from "../../components/PageDevInProgressNotice";
 import { getAuthHeaders } from "../../lib/auth";
+import { OG_FLUID_SPACE } from "../../lib/fluid_type";
 
 type ContractDetail = {
   contract_id: string;
@@ -45,7 +46,7 @@ export default function ContractDetailPage() {
   }, [id]);
 
   return (
-    <div className="p-6 md:p-8">
+    <div className={OG_FLUID_SPACE.mainPad}>
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Link href="/contracts" className="text-sm text-zinc-400 hover:text-zinc-200">
           ← 合同台账

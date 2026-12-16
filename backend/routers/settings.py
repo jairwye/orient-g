@@ -306,8 +306,8 @@ def _require_view_business_dashboard(request: Request) -> None:
         raise HTTPException(status_code=403, detail="无权限")
 
 
-def _require_admin(request: Request) -> None:
-    """管理后台相关接口始终要求管理员 JWT。"""
+def _require_admin(request: Request) -> str:
+    """管理后台相关接口始终要求管理员 JWT；返回用户名（供审计日志）。"""
     data = _load_settings()
     auth = request.headers.get("Authorization") or ""
     token = ""
@@ -325,6 +325,7 @@ def _require_admin(request: Request) -> None:
     user = _find_user_by_username(users, username)
     if not user or not _is_admin_user(user):
         raise HTTPException(status_code=403, detail="无权限")
+    return username
 
 
 @router.get("/public")

@@ -5,6 +5,11 @@ import { useSearchParams } from "next/navigation";
 import { getAuthHeaders, hasAuthToken, isSessionExpiredHttpStatus, redirectToLogin } from "../lib/auth";
 import { parseContentDispositionFilename } from "../lib/downloadFilename";
 import { KnowledgeWorkspacePanel } from "../components/KnowledgeWorkspacePanel";
+import {
+  OgCustomScrollbar,
+  OgScrollArea,
+  OG_SCROLL_HOST_CLASS,
+} from "../components/OgCustomScrollbar";
 import { PdfPackagesPanel } from "../knowledge/components/PdfPackagesPanel";
 import {
   emptyKbScopeCapsule,
@@ -281,6 +286,7 @@ export default function AiInteractionPage() {
   const [historySidebarExpanded, setHistorySidebarExpanded] = useState(false);
   const suppressNextSessionClickRef = useRef(false);
   const chatContainerRef = useRef<HTMLDivElement>(null);
+  const workspaceScrollRef = useRef<HTMLDivElement>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
   const [loading, setLoading] = useState(true);
   const [options, setOptions] = useState<KnowledgeOptionsResponse | null>(null);
@@ -3563,13 +3569,13 @@ export default function AiInteractionPage() {
   /** Kimi 式：圆角框外边距 p-1（4px）/ md:p-1.5（6px）；滚动条贴框右缘 */
   const chatPanelSurfaceClass = "bg-zinc-900/25";
   const mainPanelFrameClass =
-    `flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-zinc-800/45 ${chatPanelSurfaceClass}`;
+    `og-card-elev flex min-h-0 flex-1 flex-col overflow-hidden rounded-[length:var(--og-radius-panel)] border border-zinc-800/45 ${chatPanelSurfaceClass}`;
   const mainPanelOuterPadClass =
     "flex min-h-0 flex-1 flex-col p-1 md:p-1.5";
   const chatContentInnerClass = "mx-auto w-full min-w-0 max-w-3xl px-5 md:px-6";
   /** 固定顶区：仅占位对齐标题，不单独铺色（与框体/滚动区同一底色） */
   const chatTitleSyncSpacerClass = "shrink-0 h-5 md:h-[1.625rem]";
-  const chatPanelScrollClass = "chat-panel-scroll";
+  const chatPanelScrollClass = `chat-panel-scroll ${OG_SCROLL_HOST_CLASS}`;
   const chatScrollViewportClass = "relative min-h-0 flex-1";
   const chatScrollAreaClass = `h-full min-h-0 overflow-y-auto overscroll-y-contain ${chatPanelScrollClass}`;
   const chatMessagesStackClass = "space-y-3 break-words pb-4 pt-0 [overflow-wrap:anywhere]";
@@ -3596,11 +3602,11 @@ export default function AiInteractionPage() {
           </button>
         </div>
 
-        <div
-          className={[
-            "min-h-0 flex-1 px-6 pb-5 md:px-8",
-            historySidebarExpanded ? "overflow-y-auto" : "overflow-y-hidden",
-          ].join(" ")}
+        <OgScrollArea
+          className="min-h-0 flex-1"
+          contentClassName="px-6 pb-5 md:px-8"
+          overflow={historySidebarExpanded ? "y" : "hidden"}
+          data-testid="ai-history-sidebar-scroll"
         >
           <nav className="space-y-1" aria-label="页内导航">
             <button
@@ -3787,7 +3793,7 @@ export default function AiInteractionPage() {
               </>
             )}
           </div>
-        </div>
+        </OgScrollArea>
       </aside>
 
       {/* 右侧：主面板 */}
@@ -3844,7 +3850,11 @@ export default function AiInteractionPage() {
                   ))}
                 </div>
               </div>
-              <div className={`min-h-0 flex-1 overflow-y-auto p-4 md:p-5 ${chatPanelScrollClass}`}>
+              <div className="relative min-h-0 flex-1">
+              <div
+                ref={workspaceScrollRef}
+                className={`h-full min-h-0 overflow-y-auto p-4 md:p-5 ${chatPanelScrollClass}`}
+              >
                 {workspaceTab === "knowledge" ? (
                   <div className="relative min-h-[70vh] overflow-hidden rounded-xl border border-zinc-900 bg-zinc-950/40">
                     <div className="p-4">
@@ -4038,6 +4048,8 @@ export default function AiInteractionPage() {
                   </div>
                 ) : null}
               </div>
+              <OgCustomScrollbar scrollRef={workspaceScrollRef} />
+              </div>
             </div>
           </div>
         ) : null}
@@ -4105,9 +4117,10 @@ export default function AiInteractionPage() {
                 />
               ) : null}
               {panelMessages.length === 0 ? (
+                <div className="relative min-h-0 flex-1">
                 <div
                   ref={chatContainerRef}
-                  className={`flex min-h-0 flex-1 flex-col overflow-y-auto ${chatPanelScrollClass}`}
+                  className={`flex h-full min-h-0 flex-col overflow-y-auto ${chatPanelScrollClass}`}
                 >
                   <div className="flex min-h-full flex-1 flex-col items-center justify-center py-10">
                     <div className={`w-full text-center ${chatContentInnerClass}`}>
@@ -4158,6 +4171,8 @@ export default function AiInteractionPage() {
                       <div className="mt-8 w-full">{renderComposer("center")}</div>
                     </div>
                   </div>
+                </div>
+                <OgCustomScrollbar scrollRef={chatContainerRef} />
                 </div>
               ) : (
                 <>
@@ -4297,6 +4312,7 @@ export default function AiInteractionPage() {
                         <ArrowDown size={18} strokeWidth={2} />
                       </button>
                     ) : null}
+                    <OgCustomScrollbar scrollRef={chatContainerRef} />
                   </div>
 
                   <div className={COMPOSER_DOCK_CLASS}>

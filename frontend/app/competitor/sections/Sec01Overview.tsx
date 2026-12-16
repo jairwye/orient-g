@@ -28,7 +28,7 @@ function BusinessModelCards({ snapshot }: { snapshot: SectionProps["snapshot"] }
         return (
           <FadeInView key={name || i} delayMs={i * 60} className="h-full">
             <div
-              className="flex h-full flex-col rounded-lg border border-zinc-800 bg-zinc-900/50 p-4"
+              className="flex h-full flex-col og-card-elev rounded-[length:var(--og-radius-panel)] border border-zinc-800 bg-zinc-900/50 p-4"
               style={{ borderTopColor: accent, borderTopWidth: 2 }}
             >
               <p className="text-sm font-medium text-zinc-200">{displayName}</p>

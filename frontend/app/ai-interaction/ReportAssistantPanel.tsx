@@ -23,6 +23,11 @@ import {
   BUSINESS_CHART_COLORS,
 } from "../lib/business_chart_colors";
 import { UI_REPORT_ASSISTANT } from "../lib/ui_labels";
+import {
+  OgCustomScrollbar,
+  OgScrollArea,
+  OG_SCROLL_HOST_CLASS,
+} from "../components/OgCustomScrollbar";
 import AiAvatar from "./AiAvatar";
 import AiPanelHeaderBar from "./AiPanelHeaderBar";
 import { MarkdownBubble } from "./MarkdownBubble";
@@ -1712,9 +1717,10 @@ export default function ReportAssistantPanel({
         }
       />
 
+      <div className="relative min-h-0 flex-1">
       <div
         ref={scrollerRef}
-        className="chat-panel-scroll min-h-0 flex-1 overflow-y-auto overscroll-y-contain"
+        className={`chat-panel-scroll ${OG_SCROLL_HOST_CLASS} h-full min-h-0 overflow-y-auto overscroll-y-contain`}
         data-testid="report-assistant-chat"
       >
         <div className="mx-auto w-full max-w-3xl space-y-3 px-5 pb-4 pt-3 md:px-6 [overflow-wrap:anywhere]">
@@ -1864,6 +1870,8 @@ export default function ReportAssistantPanel({
           ) : null}
         </div>
       </div>
+      <OgCustomScrollbar scrollRef={scrollerRef} />
+      </div>
 
       <div className={COMPOSER_DOCK_CLASS}>
         <div className={`${COMPOSER_INNER_CLASS} space-y-2`}>
@@ -1999,8 +2007,11 @@ export default function ReportAssistantPanel({
           </div>
 
           {historyOpen ? (
-            <div
-              className="chat-panel-scroll max-h-40 overflow-y-auto rounded-xl border border-zinc-800 bg-zinc-950/40"
+            <OgScrollArea
+              className="rounded-xl border border-zinc-800 bg-zinc-950/40"
+              contentClassName="max-h-40"
+              fill={false}
+              overflow="y"
               data-testid="report-assistant-history"
             >
               {history.length === 0 ? (
@@ -2034,7 +2045,7 @@ export default function ReportAssistantPanel({
                   ))}
                 </ul>
               )}
-            </div>
+            </OgScrollArea>
           ) : null}
 
           {error ? (

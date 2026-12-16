@@ -1,4 +1,4 @@
-import { BUSINESS_CHART_COLORS } from "../../lib/business_chart_colors";
+import { BUSINESS_CHART_COLORS, CHART_CHROME } from "../../lib/business_chart_colors";
 import type { CompetitorReportSnapshot } from "./types";
 import { COMPANY_COLS, SUBJECT_COL } from "./companies";
 
@@ -71,7 +71,16 @@ export function chartOpacity(companyLabel: string, highlight: string | null, sna
 }
 
 /** 与 BusinessDashboard 对齐的坐标轴 / 网格 / Tooltip 样式 */
-export const CHART_AXIS_TICK = { fill: "#a1a1aa", fontSize: 12 };
+/**
+ * 仅「轴刻度文字」走主题变量（浅色加深，见 theme.css --og-chart-axis-text）。
+ * 轴线 / 网格保持上一轮之前的固定值，浅色底色不动。
+ */
+export const CHART_AXIS_TICK = { fill: CHART_CHROME.axisText, fontSize: 12 };
+
+/** 柱内居中标签字（深色近白 #f4f4f5；浅色近黑，见 theme.css --og-chart-label-on-fill） */
+export const CHART_LABEL_ON_FILL = "var(--og-chart-label-on-fill)";
+/** 参考线 / 中位数标签字（深色 #71717a；浅色加深，见 --og-chart-ref-label） */
+export const CHART_REF_LABEL = "var(--og-chart-ref-label)";
 
 export const CHART_X_AXIS = {
   tick: CHART_AXIS_TICK,

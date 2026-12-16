@@ -55,14 +55,16 @@ export function VerticalProgressScale({
                 className={
                   "block shrink-0 rounded-full transition-colors duration-200 " +
                   (isActive
-                    ? "h-2.5 w-2.5 bg-blue-600 shadow-[0_0_10px_rgba(37,99,235,0.5)]"
-                    : "h-2 w-2 border border-zinc-600 bg-zinc-800 group-hover/dot:border-zinc-400")
+                    ? "h-[var(--og-scale-active-size)] w-[var(--og-scale-active-size)] bg-blue-600 shadow-[0_0_10px_rgba(37,99,235,0.5)]"
+                    : "h-2 w-2 border border-[color:var(--og-scale-dot-border)] bg-[color:var(--og-scale-dot-bg)] group-hover/dot:border-[color:var(--og-scale-dot-border-hover)] group-hover/dot:bg-[color:var(--og-scale-dot-bg-hover)]")
                 }
               />
               <span
                 className={
                   "w-full text-center text-[10px] leading-tight sm:text-[11px] " +
-                  (isActive ? "font-medium text-blue-200" : "text-zinc-500 group-hover/dot:text-zinc-400")
+                  (isActive
+                    ? "font-medium text-[color:var(--og-scale-label-active)]"
+                    : "text-[color:var(--og-scale-label-idle)] group-hover/dot:text-[color:var(--og-scale-label-hover)]")
                 }
               >
                 {entry.fullLabel}

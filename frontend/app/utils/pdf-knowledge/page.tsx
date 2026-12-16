@@ -13,6 +13,7 @@ import { useDoclingStatus } from "../../hooks/useDoclingStatus";
 import { useBigpdfTask } from "../../hooks/useBigpdfTask";
 import { useBigpdfStore } from "../../stores/bigpdfStore";
 import { registerPendingBigpdfTask } from "../../lib/bigpdfTaskUtils";
+import { OG_FLUID_SPACE } from "../../lib/fluid_type";
 
 
 type BigPdfTask = {
@@ -29,7 +30,7 @@ export default function PdfKnowledgePage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-[40vh] items-center justify-center p-6 md:p-8">
+        <div className={`flex min-h-[40vh] items-center justify-center ${OG_FLUID_SPACE.mainPad}`}>
           <span className="text-sm text-zinc-500">加载中…</span>
         </div>
       }
@@ -216,7 +217,7 @@ export function PdfKnowledgePageContent() {
   }, [trackedTask, taskId, displayMeta]);
 
   return (
-    <div className="p-6 md:p-8">
+    <div className={OG_FLUID_SPACE.mainPad}>
       <div className="mb-4">
         <Link href="/utils" className="text-sm text-zinc-400 hover:text-zinc-200">
           ← 实用工具
