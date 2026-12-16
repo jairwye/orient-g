@@ -2,12 +2,12 @@
 页面登录鉴权：默认始终需登录，Token 由前端 sessionStorage + Authorization 头传递，不读 Cookie，关闭标签页即需重新登录。
 """
 import time
-from typing import Optional
+from typing import Literal, Optional
 
 import jwt
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from backend.config import settings as config
 from backend.routers.settings import (
@@ -63,6 +63,22 @@ class LoginBody(BaseModel):
 class ChangePasswordBody(BaseModel):
     current_password: str
     new_password: str
+
+
+class PreferencesBody(BaseModel):
+    """账号级偏好写入体：字段白名单（extra=forbid），theme 仅允许 dark/light/system。"""
+
+    model_config = ConfigDict(extra="forbid")
+    theme: Literal["dark", "light", "system"]
+
+
+def _safe_get_preferences(username: str) -> dict:
+    try:
+        from backend.services.user_preferences_store import get_preferences
+
+        return get_preferences(username)
+    except Exception:
+        return {"theme": None}
 
 
 @router.post("/login")
@@ -142,8 +158,43 @@ def me(request: Request):
             "department": (pu.get("department") or "") if isinstance(pu, dict) else "",
             "is_department_lead": bool(pu.get("is_department_lead")) if isinstance(pu, dict) else False,
             "projects": pu.get("projects") if isinstance(pu, dict) else [],
+            "preferences": _safe_get_preferences(username),
         }
     )
+
+
+def _auth_username_or_error(request: Request):
+    """返回 (username, None) 或 (None, JSONResponse)。要求 JWT 有效且用户仍存在。"""
+    token = _get_token_from_request(request)
+    if not token:
+        return None, JSONResponse(status_code=401, content={"detail": "未登录"})
+    username = _decode_token(token)
+    if not username:
+        return None, JSONResponse(status_code=401, content={"detail": "登录已过期或无效"})
+    user = _find_user_by_username(_load_settings().get("users") or [], username)
+    if not user:
+        return None, JSONResponse(status_code=403, content={"detail": "无权限"})
+    return username, None
+
+
+@router.get("/preferences")
+def get_preferences_endpoint(request: Request):
+    """读取当前登录用户自己的偏好（仅本人）。theme 无记录时为 null。"""
+    username, err = _auth_username_or_error(request)
+    if err is not None:
+        return err
+    return _safe_get_preferences(username)
+
+
+@router.put("/preferences")
+def put_preferences_endpoint(body: PreferencesBody, request: Request):
+    """写入当前登录用户自己的偏好（用户名取自 JWT，不接受请求体指定）。"""
+    username, err = _auth_username_or_error(request)
+    if err is not None:
+        return err
+    from backend.services.user_preferences_store import set_theme
+
+    return set_theme(username, body.theme)
 
 
 @router.post("/change-password")

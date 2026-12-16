@@ -339,6 +339,13 @@ def init_user_permission_tables() -> None:
             PRIMARY KEY (username, resource_type, resource_id, effect)
         )
         """,
+        """
+        CREATE TABLE IF NOT EXISTS user_preferences (
+            username TEXT PRIMARY KEY,
+            theme TEXT,
+            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+        """,
     ]
     with engine.connect() as conn:
         for sql in create_sql:
