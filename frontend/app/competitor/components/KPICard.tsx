@@ -13,7 +13,7 @@ export function KPICard({ label, value, hint, delayMs = 0, prominent = false }: 
     <FadeInView delayMs={delayMs}>
       <div
         className={
-          "relative rounded-lg border border-zinc-800 bg-zinc-900/50 " +
+          "relative og-card-elev rounded-[length:var(--og-radius-panel)] border border-zinc-800 bg-zinc-900/50 " +
           (prominent ? "min-h-[168px] p-6" : "min-h-[140px] p-5")
         }
       >

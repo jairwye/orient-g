@@ -27,13 +27,13 @@ export function CashQualityMatrix({
 
   return (
     <FadeInView delayMs={delayMs}>
-      <div className="rounded-lg border border-zinc-800/80 bg-zinc-900/45 p-3 sm:p-4">
+      <div className="og-card-elev rounded-[length:var(--og-radius-panel)] border border-zinc-800/80 bg-zinc-900/45 p-3 sm:p-4">
         <h3 className="mb-3 text-sm font-medium text-zinc-300">{CL.cashQualityMatrix}</h3>
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {points.map((p) => (
             <div
               key={p.colKey}
-              className="rounded-md border border-zinc-800/70 bg-zinc-950/40 p-3"
+              className="rounded-[length:var(--og-radius-control)] border border-zinc-800/70 bg-zinc-950/40 p-3"
               style={{ borderTopColor: colorForCompany(p.colKey, snapshot), borderTopWidth: 2 }}
             >
               <div className="flex items-start justify-between gap-2">

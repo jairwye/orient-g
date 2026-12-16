@@ -52,7 +52,7 @@ export function Sec10DetailLinks({ snapshot }: SectionProps) {
                         <li>
                           <Link
                             href={verticalReportHref(co.snapId, editionId)}
-                            className="group flex items-center gap-3 rounded-lg border border-zinc-800 bg-zinc-900/50 px-4 py-3.5 transition hover:border-zinc-600 hover:bg-zinc-900/80"
+                            className="group flex items-center gap-3 og-card-elev rounded-[length:var(--og-radius-panel)] border border-zinc-800 bg-zinc-900/50 px-4 py-3.5 transition hover:border-zinc-600 hover:bg-zinc-900/80"
                             style={{ borderLeftColor: accent, borderLeftWidth: 3 }}
                           >
                             <span

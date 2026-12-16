@@ -18,7 +18,7 @@ import { CompetitorChartTooltip, competitorBarTooltipProps } from "../components
 import { DataTable } from "../components/DataTable";
 import { NarrativesFromSection } from "../components/NarrativeBlock";
 import { BUSINESS_CHART_COLORS } from "../../lib/business_chart_colors";
-import { CHART_CARTESIAN_GRID, CHART_X_AXIS, CHART_Y_AXIS } from "../lib/competitor_chart_colors";
+import { CHART_CARTESIAN_GRID, CHART_LABEL_ON_FILL, CHART_X_AXIS, CHART_Y_AXIS } from "../lib/competitor_chart_colors";
 import { companyDisplayLabel } from "../lib/companies";
 import { CL, FK } from "../lib/field_keys";
 import { formatPctPoints, parseNum } from "../lib/format";
@@ -136,9 +136,9 @@ export function Sec05Region({ snapshot }: SectionProps) {
                             dataKey={region}
                             position="center"
                             formatter={(v: number) => (v >= 10 ? formatPctPoints(v) : "")}
-                            fill="#f4f4f5"
+                            fill={CHART_LABEL_ON_FILL}
                             fontSize={9}
-                            style={{ pointerEvents: "none" }}
+                            style={{ pointerEvents: "none", fill: CHART_LABEL_ON_FILL }}
                           />
                         </Bar>
                       ))}

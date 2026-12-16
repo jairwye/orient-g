@@ -1,6 +1,8 @@
 /**
  * 登录态：token 存 sessionStorage，关闭标签页后清空，重新打开需重新登录。
  */
+import { resetThemeToDefault } from "./theme";
+
 export const AUTH_TOKEN_KEY = "orient_g_token";
 
 export function getAuthHeaders(): Record<string, string> {
@@ -21,6 +23,8 @@ export function setAuthToken(token: string): void {
 export function clearAuthToken(): void {
   if (typeof window === "undefined") return;
   sessionStorage.removeItem(AUTH_TOKEN_KEY);
+  // 登出/会话失效：清主题缓存并回到默认深色，避免上一用户偏好泄漏给下一用户
+  resetThemeToDefault();
 }
 
 /** HTTP 401：JWT 过期或未登录（60 分钟无活动滑动窗口） */

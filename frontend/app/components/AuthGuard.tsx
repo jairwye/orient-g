@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { getAuthHeaders, isSessionExpiredHttpStatus, redirectToLogin, setAuthToken } from "../lib/auth";
 import { AuthContext } from "../contexts/AuthContext";
+import { useTheme } from "../contexts/ThemeContext";
 import DashboardLayout from "./DashboardLayout";
 
 const LOGIN_PATH = "/login";
@@ -16,6 +17,7 @@ const AUTH_CACHE_TTL_MS = 5000;
 export default function AuthGuard({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
+  const { applyServerPreference } = useTheme();
   const [loading, setLoading] = useState(true);
   const [authCheckDone, setAuthCheckDone] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
@@ -66,6 +68,8 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
             is_admin: !!meData.is_admin,
             view_business_dashboard: !!meData.view_business_dashboard,
             finance_path: typeof meData.finance_path === "string" ? meData.finance_path.trim() || "/finance" : "/finance",
+            username: typeof meData.username === "string" ? meData.username : "",
+            theme: meData.preferences?.theme ?? null,
             status: r.status,
           };
         })
@@ -73,6 +77,8 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
           if (cancelled) return;
           lastAuthCheckRef.current = Date.now();
           if (me.ok) {
+            // 账号级外观偏好：服务端 > 本地缓存 > 默认深色
+            applyServerPreference(me.username, me.theme);
             setAuthenticated(true);
             setMustChangePassword(!!me.must_change_password);
             setIsAdmin(!!me.is_admin);
@@ -115,7 +121,7 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [pathname]);
+  }, [pathname, applyServerPreference]);
 
   /** 标签页从后台切回或窗口获焦时复检登录态，避免长时间停留同页 JWT 过期仍显示已登录 */
   useEffect(() => {
@@ -153,6 +159,11 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
     }
     if (mustChangePassword && pathname !== CHANGE_PASSWORD_PATH && pathname !== LOGIN_PATH) {
       router.replace(CHANGE_PASSWORD_PATH);
+      return;
+    }
+    // 用户管理页已取消，改密/退出在右上角设置
+    if (pathname === "/user" || pathname.startsWith("/user/")) {
+      router.replace("/ai-interaction");
       return;
     }
     // 无 view_business_dashboard（管理层/管理员/财务部）不可进入根路径经营数据页，见规划 2.a

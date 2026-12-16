@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { getAuthHeaders } from "../lib/auth";
 import { DEFAULT_EQUITY_SNAPSHOT, useEquitySnapshotName } from "../lib/equitySnapshot";
+import { OG_FLUID_SPACE } from "../lib/fluid_type";
 
 const DEFAULT_FINANCE_PATH = "/finance";
 
@@ -578,7 +579,7 @@ export default function FinanceAdminPage() {
   };
 
   return (
-    <div className="p-6 md:p-8">
+    <div className={OG_FLUID_SPACE.mainPad}>
       <div className="mb-6">
         <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">财务后台</h1>
         <p className="mt-1 text-sm text-zinc-500">上传经营数据、股权资料包，以及配置财务后台入口路径。</p>
@@ -614,7 +615,7 @@ export default function FinanceAdminPage() {
             <input
               ref={fileInputRef}
               type="file"
-              accept=".xlsx,.xls"
+              accept=".xlsx"
               className="hidden"
               onChange={handleUpload}
               disabled={uploading}

@@ -22,7 +22,7 @@ export default function AiPanelHeaderBar({
 }) {
   const accent = AGENT_CHART_ACCENT_CLASS;
   return (
-    <div className={`shrink-0 px-4 py-3 md:px-5 ${accent.headerBar}`}>
+    <div className={`shrink-0 py-3 pl-4 pr-[var(--og-settings-fab-reserve)] md:pl-5 ${accent.headerBar}`}>
       <div className="flex min-h-8 items-center gap-2 text-sm leading-5 text-zinc-300">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center [&>svg]:h-4 [&>svg]:w-4">

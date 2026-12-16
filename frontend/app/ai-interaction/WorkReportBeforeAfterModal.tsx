@@ -1,6 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
+import { OgScrollArea } from "../components/OgCustomScrollbar";
 import { BUSINESS_CHART_COLORS, CHART_POSITIVE_CLASS } from "../lib/business_chart_colors";
 import { MarkdownBubble } from "./MarkdownBubble";
 import { normalizeWorkReportAssistantMarkdown } from "./workReportStructure";
@@ -75,15 +76,20 @@ export default function WorkReportBeforeAfterModal({
         </div>
 
         <div className="grid min-h-0 flex-1 grid-cols-1 gap-0 overflow-hidden md:grid-cols-2">
-          <section className="chat-panel-scroll min-h-0 overflow-y-auto border-b border-zinc-800/80 p-4 md:border-b-0 md:border-r">
+          <OgScrollArea
+            className="min-h-0 border-b border-zinc-800/80 md:border-b-0 md:border-r"
+            contentClassName="p-4"
+            overflow="y"
+            as="section"
+          >
             <div className="mb-2 text-[11px] font-medium uppercase tracking-wide text-zinc-500">
               过滤前
             </div>
             <div className="rounded-lg border border-zinc-800/80 bg-zinc-900/40 px-3 py-2 text-sm text-zinc-300">
               <MarkdownBubble text={before || "（空）"} />
             </div>
-          </section>
-          <section className="chat-panel-scroll min-h-0 overflow-y-auto p-4">
+          </OgScrollArea>
+          <OgScrollArea className="min-h-0" contentClassName="p-4" overflow="y" as="section">
             <div
               className="mb-2 text-[11px] font-medium uppercase tracking-wide"
               style={{ color: BUSINESS_CHART_COLORS.actual }}
@@ -93,7 +99,7 @@ export default function WorkReportBeforeAfterModal({
             <div className="rounded-lg border border-zinc-800/80 bg-zinc-900/40 px-3 py-2 text-sm text-zinc-300">
               <MarkdownBubble text={after || "（空）"} />
             </div>
-          </section>
+          </OgScrollArea>
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-zinc-800/80 px-4 py-3">

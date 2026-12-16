@@ -30,7 +30,7 @@ function VerticalNoVerticalState({
 }) {
   const backHref = editionId ? competitorEditionHref(editionId) : competitorReportHref();
   return (
-    <div className="competitor-canvas flex min-h-[60vh] flex-col p-6 md:p-8">
+    <div className="competitor-canvas flex min-h-[60vh] flex-col pt-[var(--og-main-pad)] pl-[var(--og-main-pad)] pb-[var(--og-main-pad)] pr-[var(--og-main-pad-r)]">
       <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">纵向对比</h1>
       <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
         <p className="max-w-md text-sm text-zinc-500">
@@ -38,7 +38,7 @@ function VerticalNoVerticalState({
         </p>
         <Link
           href={backHref}
-          className="rounded-md border border-zinc-600 bg-zinc-800 px-4 py-2 text-sm text-zinc-200 hover:bg-zinc-700"
+          className="rounded-[length:var(--og-radius-control)] border border-zinc-600 bg-zinc-800 px-4 py-2 text-sm text-zinc-200 hover:bg-zinc-700"
         >
           返回竞品财报
         </Link>
@@ -49,7 +49,7 @@ function VerticalNoVerticalState({
 
 function VerticalCompareEmptyState({ financePath }: { financePath: string }) {
   return (
-    <div className="competitor-canvas flex min-h-[60vh] flex-col p-6 md:p-8">
+    <div className="competitor-canvas flex min-h-[60vh] flex-col pt-[var(--og-main-pad)] pl-[var(--og-main-pad)] pb-[var(--og-main-pad)] pr-[var(--og-main-pad-r)]">
       <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">纵向对比</h1>
       <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
         <p className="max-w-md text-sm text-zinc-500">
@@ -58,13 +58,13 @@ function VerticalCompareEmptyState({ financePath }: { financePath: string }) {
         </p>
         <Link
           href={financePath || "/finance"}
-          className="rounded-md border border-zinc-600 bg-zinc-800 px-4 py-2 text-sm text-zinc-200 hover:bg-zinc-700"
+          className="rounded-[length:var(--og-radius-control)] border border-zinc-600 bg-zinc-800 px-4 py-2 text-sm text-zinc-200 hover:bg-zinc-700"
         >
           前往财务后台上传
         </Link>
         <Link
           href={competitorReportHref()}
-          className="rounded-md border border-zinc-600 bg-zinc-800 px-4 py-2 text-sm text-zinc-200 hover:bg-zinc-700"
+          className="rounded-[length:var(--og-radius-control)] border border-zinc-600 bg-zinc-800 px-4 py-2 text-sm text-zinc-200 hover:bg-zinc-700"
         >
           返回竞品财报
         </Link>
@@ -144,10 +144,10 @@ function VerticalSnapshotModeView({
 
   if (state.status === "loading") {
     return (
-      <div className="competitor-canvas p-6 md:p-8">
+      <div className="competitor-canvas pt-[var(--og-main-pad)] pl-[var(--og-main-pad)] pb-[var(--og-main-pad)] pr-[var(--og-main-pad-r)]">
         <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">纵向对比</h1>
         <div className="mt-8 flex min-h-[40vh] items-center justify-center">
-          <div className="rounded-lg border border-zinc-800 bg-zinc-900/50 px-8 py-6 text-sm text-zinc-500">
+          <div className="og-card-elev rounded-[length:var(--og-radius-panel)] border border-zinc-800 bg-zinc-900/50 px-8 py-6 text-sm text-zinc-500">
             加载纵向分析报告…
           </div>
         </div>
@@ -170,14 +170,14 @@ function VerticalSnapshotModeView({
 
   if (state.status === "error") {
     return (
-      <div className="competitor-canvas flex min-h-[60vh] flex-col p-6 md:p-8">
+      <div className="competitor-canvas flex min-h-[60vh] flex-col pt-[var(--og-main-pad)] pl-[var(--og-main-pad)] pb-[var(--og-main-pad)] pr-[var(--og-main-pad-r)]">
         <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">纵向对比</h1>
         <div className="flex flex-1 flex-col items-center justify-center gap-3">
           <p className="text-sm text-red-400">{state.message}</p>
           <button
             type="button"
             onClick={() => reload()}
-            className="rounded-md border border-zinc-600 px-3 py-1.5 text-sm text-zinc-300 hover:bg-zinc-800"
+            className="rounded-[length:var(--og-radius-control)] border border-zinc-600 px-3 py-1.5 text-sm text-zinc-300 hover:bg-zinc-800"
           >
             重试
           </button>
@@ -330,10 +330,10 @@ function VerticalComparePageInner() {
 
   if (pdfMetaState.status === "loading" || editionsState.status === "loading") {
     return (
-      <div className="competitor-canvas p-6 md:p-8">
+      <div className="competitor-canvas pt-[var(--og-main-pad)] pl-[var(--og-main-pad)] pb-[var(--og-main-pad)] pr-[var(--og-main-pad-r)]">
         <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">纵向对比</h1>
         <div className="mt-8 flex min-h-[40vh] items-center justify-center">
-          <div className="rounded-lg border border-zinc-800 bg-zinc-900/50 px-8 py-6 text-sm text-zinc-500">
+          <div className="og-card-elev rounded-[length:var(--og-radius-panel)] border border-zinc-800 bg-zinc-900/50 px-8 py-6 text-sm text-zinc-500">
             加载纵向分析…
           </div>
         </div>
@@ -366,7 +366,7 @@ export default function VerticalComparePage() {
   return (
     <Suspense
       fallback={
-        <div className="competitor-canvas p-6 md:p-8">
+        <div className="competitor-canvas pt-[var(--og-main-pad)] pl-[var(--og-main-pad)] pb-[var(--og-main-pad)] pr-[var(--og-main-pad-r)]">
           <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">纵向对比</h1>
           <div className="mt-8 text-sm text-zinc-500">加载中…</div>
         </div>

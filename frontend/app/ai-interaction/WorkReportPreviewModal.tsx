@@ -10,6 +10,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { OgScrollArea } from "../components/OgCustomScrollbar";
 import { CHART_POSITIVE_CLASS } from "../lib/business_chart_colors";
 import { MarkdownBubble } from "./MarkdownBubble";
 import {
@@ -279,7 +280,7 @@ export default function WorkReportPreviewModal({
           </button>
         </div>
 
-        <div className="chat-panel-scroll min-h-0 flex-1 overflow-y-auto px-4 py-4">
+        <OgScrollArea className="min-h-0 flex-1" contentClassName="px-4 py-4" overflow="y">
           {editing ? (
             <div className="space-y-2">
               <label className="block text-[11px] text-zinc-500" htmlFor="work-report-preview-editor">
@@ -305,7 +306,7 @@ export default function WorkReportPreviewModal({
           ) : (
             <p className="text-sm text-zinc-500">暂无正文</p>
           )}
-        </div>
+        </OgScrollArea>
 
         {confirmDelete ? (
           <div

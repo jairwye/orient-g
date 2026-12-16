@@ -10,6 +10,7 @@ import {
   ResponsiveContainer,
   Tooltip,
 } from "recharts";
+import { CHART_CHROME } from "../../lib/business_chart_colors";
 import { colToLabel } from "../lib/companies";
 import { colorForCompany } from "../lib/competitor_chart_colors";
 import { CompetitorChartTooltip } from "./CompetitorChartTooltip";
@@ -58,7 +59,7 @@ export function RadarFiveChart({ snapshot, rows }: Props) {
         <ResponsiveContainer width="100%" height="100%">
           <RadarChart data={radarData}>
             <PolarGrid stroke="#3f3f46" />
-            <PolarAngleAxis dataKey="dimension" tick={{ fill: "#a1a1aa", fontSize: 10 }} />
+            <PolarAngleAxis dataKey="dimension" tick={{ fill: CHART_CHROME.axisText, fontSize: 10 }} />
             <PolarRadiusAxis angle={90} domain={[0, 100]} tick={false} />
             <Tooltip content={<CompetitorChartTooltip valueFormatter={(v) => formatDecimal2(v)} />} />
             {visible.map((name) => (
@@ -90,7 +91,7 @@ export function RadarFiveChart({ snapshot, rows }: Props) {
                   setSelected((prev) => toggleRadarCompanySelection(companies, prev, name))
                 }
                 className={
-                  "flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left text-xs transition-colors " +
+                  "flex items-center gap-2 rounded-[length:var(--og-radius-control)] border px-2.5 py-1.5 text-left text-xs transition-colors " +
                   (checked
                     ? "border-zinc-600 bg-zinc-800/80 text-zinc-100"
                     : "border-zinc-800 bg-zinc-950/40 text-zinc-500 hover:border-zinc-700 hover:bg-zinc-800/40")

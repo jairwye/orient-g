@@ -1250,10 +1250,13 @@ export default function KnowledgePage({
     (bulkSelection.source_folder_id || null) === (bulkContextFolderId ?? null);
 
   return (
-    <div className="p-2 md:p-3" data-kb-page-mode={pageMode}>
+    <div
+      className="pt-2 pl-2 pb-2 pr-[var(--og-main-pad-r)] md:pt-3 md:pl-3 md:pb-3"
+      data-kb-page-mode={pageMode}
+    >
       <div className="mb-3">
-        {/* 顶栏：范围 chips + 搜索图标（点击展开输入框） */}
-        <div className="flex flex-wrap items-center gap-2">
+        {/* 顶栏：范围 chips + 搜索图标（点击展开输入框）；右侧让出右上角设置钮 */}
+        <div className="flex flex-wrap items-center gap-2 pr-[var(--og-settings-fab-reserve)]">
           {DEFAULT_SCOPE_ORDER.map((kid) => {
             if (!allKbKindsOrdered.includes(kid)) return null;
             const active = scopeKinds.includes(kid);

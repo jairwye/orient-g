@@ -1,24 +1,31 @@
 "use client";
 
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  BUSINESS_CHART_COLORS,
+  BUSINESS_PANEL,
+  BUSINESS_SERIES_EXTRA,
+  CHART_CHROME,
+} from "../../lib/business_chart_colors";
 import { ModulePanel } from "./ModulePanel";
-import { formatDecimal1 } from "../../competitor/lib/format";
+import { formatDecimal1 } from "./format";
 import type { TreemapNode } from "./types";
 
-const NODE_H = 28;
 const PADDING_Y = 0;
-const PADDING_X = 20;
-const MIN_GAP = 34;
-const MAX_GAP = 90;
+/** 内边距仅作节点呼吸；躲把手由 ProfitDriversReveal LAYER_SAFE_X 承担 */
+const PADDING_X = 8;
+const MIN_GAP = 28;
+/** 不再用小 MAX_GAP 卡住宽度，否则 viewBox 两侧会留大块空 */
+const MAX_GAP = 220;
 const MIN_NODE_W = 120;
-const MAX_NODE_W = 190;
+const MAX_NODE_W = 210;
 
-// 方案 A：同色相深浅两档 —— 汇总层深蓝、项目层浅蓝
-const AGG_COLOR = "#2563eb";   // 汇总层数据条
-const LEAF_COLOR = "#60a5fa";  // 项目层数据条
-const TRACK_COLOR = "#23303f"; // 底条
-const NEG_COLOR = "#b4445c";   // 亏损条
-const NEG_TEXT = "#f3aab8";    // 亏损数值文字
+/** 图例双色：盈利=经营蓝，亏损=系列橙（与瀑布/驱动图例一致） */
+const POS_COLOR = BUSINESS_CHART_COLORS.current;
+const NEG_COLOR = BUSINESS_SERIES_EXTRA.orange;
+/** 底轨走主题变量：深色 #3f3f46（不变），浅色 zinc-200（见 theme.css --og-chart-track） */
+const TRACK_COLOR = CHART_CHROME.track;
+const NEG_TEXT = "var(--og-tree-neg-text)";
 
 type PosNode = {
   name: string;
@@ -59,17 +66,22 @@ function buildLayout(root: TreemapNode, boxW: number, boxH: number, expanded: Se
   walk(root, 0, root.name);
   const depthCount = levels.length;
 
-  // 2) 根据宽度自适应节点宽与列间距
+  // 2) 根据宽度自适应节点宽与列间距；优先吃满 availableW，避免两侧空白
   const availableW = Math.max(320, boxW - PADDING_X * 2);
-  let nodeW = Math.floor(Math.min(MAX_NODE_W, Math.max(MIN_NODE_W, availableW / (depthCount * 1.55))));
+  let nodeW = Math.floor(Math.min(MAX_NODE_W, Math.max(MIN_NODE_W, availableW / (depthCount * 1.45))));
   let gap = depthCount > 1 ? (availableW - nodeW * depthCount) / (depthCount - 1) : 0;
   if (gap < MIN_GAP) {
     nodeW = Math.max(MIN_NODE_W, Math.floor((availableW - MIN_GAP * (depthCount - 1)) / depthCount));
     gap = depthCount > 1 ? (availableW - nodeW * depthCount) / (depthCount - 1) : 0;
+  } else if (gap > MAX_GAP && depthCount > 0) {
+    // 空隙过大时加宽节点，仍保证列跨度 = availableW
+    const extra = (gap - MAX_GAP) * Math.max(1, depthCount - 1);
+    nodeW = Math.min(Math.floor(nodeW + extra / depthCount), Math.floor(availableW / depthCount) - 4);
+    gap = depthCount > 1 ? (availableW - nodeW * depthCount) / (depthCount - 1) : 0;
   }
-  gap = Math.min(MAX_GAP, Math.max(12, gap));
+  gap = Math.max(12, gap);
 
-  const width = PADDING_X * 2 + nodeW * depthCount + gap * (depthCount - 1);
+  const width = PADDING_X * 2 + nodeW * depthCount + gap * Math.max(0, depthCount - 1);
   const usableH = Math.max(200, boxH - PADDING_Y * 2);
 
   // 3) 每层均分高度
@@ -143,7 +155,34 @@ function initialExpanded(root: TreemapNode, target = "项目核算"): Set<string
   return set;
 }
 
-export function ProfitTreemap({ data }: { data: TreemapNode }) {
+function TreemapLegend() {
+  return (
+    <div className="flex items-center gap-4 text-[10px] text-zinc-400">
+      <span className="flex items-center gap-1.5">
+        <i className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: POS_COLOR }} />
+        盈利
+      </span>
+      <span className="flex items-center gap-1.5">
+        <i className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: NEG_COLOR }} />
+        亏损
+      </span>
+    </div>
+  );
+}
+
+/** 按正负统一配色：盈利蓝、亏损橙（叶子与汇总同色，不再分系列） */
+function barFill(signed: number): string {
+  return signed < 0 ? NEG_COLOR : POS_COLOR;
+}
+
+export function ProfitTreemap({
+  data,
+  embedded = false,
+}: {
+  data: TreemapNode;
+  /** 叠层揭示内嵌：无 ModulePanel 外壳，撑满父级 */
+  embedded?: boolean;
+}) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ w: 1200, h: 700 });
   // 默认展开项目核算分支；其余有下一级的节点保持折叠，点击「+」逐级展开
@@ -177,72 +216,69 @@ export function ProfitTreemap({ data }: { data: TreemapNode }) {
     return ls;
   }, [nodes, nodeW, gap]);
 
-  return (
-    <ModulePanel title="利润驱动-按业务" height="h-[560px]">
-      <div className="relative h-full w-full">
-        {/* 图例悬浮在标题行右侧，不占用图表布局，树的坐标保持不变 */}
-        <div className="pointer-events-none absolute -top-[28px] right-0 z-10 flex items-center gap-4 text-[10px] text-zinc-400">
-          <span className="flex items-center gap-1.5">
-            <i className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: AGG_COLOR }} />
-            盈利
-          </span>
-          <span className="flex items-center gap-1.5">
-            <i className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: NEG_COLOR }} />
-            亏损
-          </span>
+  const chart = (
+    <div className="relative h-full min-h-0 w-full min-w-0">
+      {!embedded && (
+        <div className="pointer-events-none absolute -top-[28px] right-0 z-10">
+          <TreemapLegend />
         </div>
-        <div ref={containerRef} className="h-full w-full">
-          <svg
+      )}
+      <div ref={containerRef} className="h-full w-full">
+        <svg
           width="100%"
           height="100%"
-          viewBox={`0 0 ${width} ${box.h}`}
+          viewBox={`0 0 ${Math.max(width, box.w)} ${Math.max(1, box.h)}`}
           preserveAspectRatio="xMidYMid meet"
         >
           {links.map((d, i) => (
-            <path key={i} d={d} fill="none" stroke="#4b5563" strokeWidth={1.1} />
+            <path key={i} d={d} fill="none" style={{ stroke: "var(--og-tree-link)" }} strokeWidth={1.1} />
           ))}
           {nodes.map((n, i) => {
             const x = n.x;
             const rootSize = Math.abs(data.size ?? 0);
             const signed = n.size ?? 0;
             const isNeg = signed < 0;
-            const ratio = rootSize > 0 ? Math.min(1, Math.abs(signed) / rootSize) : 0;
-            const fillW = Math.max(1.5, nodeW * ratio);
+            const fillRatio = rootSize > 0 ? Math.min(1, Math.abs(signed) / rootSize) : 0;
+            const fillW = Math.max(1.5, nodeW * fillRatio);
             const pct = rootSize > 0 ? (Math.abs(signed) / rootSize) * 100 : null;
             // 非叶子（汇总层级）数据条更高，叶子保持细条
             const barH = n.isLeaf ? 7 : 13;
-            const barY = n.cy - (n.isLeaf ? 11 : 14);
-            // 负数用「−」号 + 亏损色条，与正值区分
-            const valueText = n.size != null
-              ? `${isNeg ? "−" : ""}${formatDecimal1(Math.abs(signed))}${pct != null ? `（${isNeg ? "−" : ""}${pct.toFixed(1)}%）` : ""}`
-              : "";
+            // 非叶：条居中，名称在上、数值在下；叶：紧凑单行（名称+数值在条下）
+            const barY = n.isLeaf ? n.cy - 11 : n.cy - barH / 2;
+            const nameY = n.isLeaf ? n.cy + 7 : barY - 5;
+            const valueY = n.isLeaf ? n.cy + 7 : barY + barH + 12;
+            const valueText =
+              n.size != null
+                ? `${isNeg ? "−" : ""}${formatDecimal1(Math.abs(signed))}${pct != null ? `（${isNeg ? "−" : ""}${pct.toFixed(1)}%）` : ""}`
+                : "";
+            const nameMax = Math.max(5, Math.floor((nodeW - (n.isLeaf ? 60 : 8)) / (n.isLeaf ? 10 : 11.5)));
             return (
               <g key={`${n.name}-${i}`}>
-                {/* 底条 + 按占比填充 */}
-                <rect x={x} y={barY} width={nodeW} height={barH} rx={2.5} fill={TRACK_COLOR} />
+                {/* 底条 + 按占比填充（正负仅蓝/橙） */}
+                <rect x={x} y={barY} width={nodeW} height={barH} rx={2.5} style={{ fill: TRACK_COLOR }} />
                 <rect
                   x={x}
                   y={barY}
                   width={fillW}
                   height={barH}
                   rx={2.5}
-                  fill={isNeg ? NEG_COLOR : n.isLeaf ? LEAF_COLOR : AGG_COLOR}
+                  fill={barFill(signed)}
                 />
-                {/* 文字与数字统一放在数据条下方；汇总层级下移并放大 */}
+                {/* 非叶：名称在条上方；叶：与数值同行紧凑在条下 */}
                 <text
                   x={x}
-                  y={n.cy + (n.isLeaf ? 7 : 13)}
-                  fill={n.isLeaf ? "#d4d4d8" : "#f3f4f6"}
+                  y={nameY}
+                  style={{ fill: n.isLeaf ? "var(--og-tree-label)" : "var(--og-tree-label-strong)" }}
                   fontSize={n.isLeaf ? 10 : 11.5}
                   fontWeight={n.isLeaf ? 400 : 600}
                 >
-                  {truncate(n.name, Math.max(5, Math.floor((nodeW - 60) / (n.isLeaf ? 10 : 11.5))))}
+                  {truncate(n.name, nameMax)}
                 </text>
                 <text
-                  x={x + nodeW}
-                  y={n.cy + (n.isLeaf ? 7 : 13)}
-                  textAnchor="end"
-                  fill={isNeg ? NEG_TEXT : n.isLeaf ? "#9ca3af" : "#d1d5db"}
+                  x={n.isLeaf ? x + nodeW : x}
+                  y={valueY}
+                  textAnchor={n.isLeaf ? "end" : "start"}
+                  style={{ fill: isNeg ? NEG_TEXT : n.isLeaf ? "var(--og-tree-value)" : "var(--og-tree-value-strong)" }}
                   fontSize={n.isLeaf ? 9.5 : 10.5}
                 >
                   {valueText}
@@ -260,8 +296,7 @@ export function ProfitTreemap({ data }: { data: TreemapNode }) {
                       cx={x + nodeW + 9}
                       cy={n.cy}
                       r={6.5}
-                      fill="#18181b"
-                      stroke="#52525b"
+                      style={{ fill: "var(--og-tree-btn-bg)", stroke: "var(--og-tree-btn-stroke)" }}
                       strokeWidth={1}
                     />
                     <text
@@ -270,8 +305,7 @@ export function ProfitTreemap({ data }: { data: TreemapNode }) {
                       textAnchor="middle"
                       dominantBaseline="central"
                       fontSize={11}
-                      fill="#d4d4d8"
-                      style={{ userSelect: "none" }}
+                      style={{ userSelect: "none", fill: "var(--og-tree-btn-text)" }}
                     >
                       {n.expanded ? "−" : "+"}
                     </text>
@@ -280,9 +314,26 @@ export function ProfitTreemap({ data }: { data: TreemapNode }) {
               </g>
             );
           })}
-          </svg>
-        </div>
+        </svg>
       </div>
+    </div>
+  );
+
+  if (embedded) {
+    return (
+      <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
+        <div className="mb-[var(--og-space-2)] flex min-w-0 shrink-0 items-center justify-between gap-[var(--og-space-2)]">
+          <h3 className={`min-w-0 truncate ${BUSINESS_PANEL.title}`}>利润驱动-按业务</h3>
+          <TreemapLegend />
+        </div>
+        <div className="h-full min-h-0 min-w-0 flex-1">{chart}</div>
+      </div>
+    );
+  }
+
+  return (
+    <ModulePanel title="利润驱动-按业务" height="h-[560px]">
+      {chart}
     </ModulePanel>
   );
 }

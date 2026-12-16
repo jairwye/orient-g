@@ -29,7 +29,7 @@ export function QuadrantGrid({ rows, delayMs = 0 }: { rows: Row[]; delayMs?: num
         return (
           <FadeInView key={i} delayMs={delayMs + i * 60} immediate>
             <div
-              className="rounded-lg border border-zinc-800 bg-zinc-900/50 p-4 md:p-5"
+              className="og-card-elev rounded-[length:var(--og-radius-panel)] border border-zinc-800 bg-zinc-900/50 p-4 md:p-5"
               style={{ borderTopColor: accent, borderTopWidth: 2 }}
             >
               <p className="text-sm font-medium" style={{ color: accent }}>
@@ -82,7 +82,7 @@ export function RankInsightCards({
           <FadeInView key={rawName || i} delayMs={delayMs + i * 40} immediate={!fillHeight}>
             <article
               className={
-                "flex h-full min-h-0 flex-col rounded-md border border-zinc-800/80 bg-zinc-950/35 p-2.5 sm:p-3 " +
+                "flex h-full min-h-0 flex-col rounded-[length:var(--og-radius-control)] border border-zinc-800/80 bg-zinc-950/35 p-2.5 sm:p-3 " +
                 (fillHeight ? "justify-start" : "")
               }
               style={{ borderLeftColor: accent, borderLeftWidth: 3 }}

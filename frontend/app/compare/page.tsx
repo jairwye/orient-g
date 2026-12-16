@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { getAuthHeaders } from "../lib/auth";
 import { useEquitySnapshotName } from "../lib/equitySnapshot";
+import { OG_FLUID_SPACE } from "../lib/fluid_type";
 
 type TargetItem = { id: string; entity_id: string; name: string };
 type TargetsResponse = { snapshot: { name: string }; items: TargetItem[] };
@@ -99,7 +100,7 @@ export default function ComparePage() {
   const bName = useMemo(() => targets.find((x) => x.entity_id === b)?.name || b, [targets, b]);
 
   return (
-    <div className="p-6 md:p-8">
+    <div className={OG_FLUID_SPACE.mainPad}>
         <div className="mb-6">
           <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">公司对比</h1>
           <p className="mt-1 text-sm text-zinc-500">选择两家公司，对比共同股东与结构指标（MVP）。</p>

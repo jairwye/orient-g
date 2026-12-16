@@ -1,0 +1,127 @@
+/**
+ * Orient-G 全站流体字号 / 间距 / 视口自适应 token（视口 clamp）。
+ * 任意窗口宽度下保持层级比例；结构关系由布局负责，字号/间距用这些变量缩放。
+ *
+ * 约定：
+ * - 结构冻结：模块相对位置不变；极窄才允许有序降级（如 KPI 上、图下）
+ * - 字号比例：hero > title > tab > body > muted > caption
+ * - 防堆叠：配合 min-w-0 / truncate / tabular-nums / overflow-hidden
+ * - 满屏页：`--og-page-chrome` / `--og-page-avail-h` + `OG_FLUID_LAYOUT.pageShell`
+ *   详见 `specs/ui/viewport-adaptive.md`
+ * - 150% 系统缩放按 CSS px 自适应；已知极矮逻辑视口下 KPI 可能有小溢出
+ */
+
+:root {
+  /* —— 字号阶（min ≈ 窄屏可读下限，max ≈ 现有桌面视觉） —— */
+  /*
+   * KPI 主数字：随视口缩放；上限低于旧值，避免 1920 / 150% 逻辑视口下
+   * 固定过大字号被 overflow-hidden 裁「万元」。窄列再靠 @container cqw 降级（见 KpiCard）。
+   */
+  --og-text-hero: clamp(1.5rem, 0.85rem + 1.45vw, 2.75rem);
+  /* 左栏主数（流水/利润/资金共用）：略大于 hero，仍用 clamp 防裁切 */
+  --og-text-hero-flow: clamp(1.75rem, 0.95rem + 1.7vw, 3.25rem);
+  /* 页标题 h1：与全站 text-2xl（1.5rem）同级，避免流体下限造成经营页标题「漂移」 */
+  --og-text-title: 1.5rem;
+  /* 页签 / 次级标题：≈ text-xl */
+  --og-text-tab: clamp(1rem, 0.88rem + 0.35vw, 1.25rem);
+  /* 正文 / 侧栏标签：≈ text-sm */
+  --og-text-body: clamp(0.8125rem, 0.78rem + 0.12vw, 0.875rem);
+  /* 辅助说明：≈ text-xs */
+  --og-text-muted: clamp(0.6875rem, 0.66rem + 0.1vw, 0.75rem);
+  /* 极小标签 / KPI 右侧 label：≈ 11px */
+  --og-text-caption: clamp(0.625rem, 0.6rem + 0.08vw, 0.6875rem);
+
+  /* —— 间距阶 —— */
+  --og-space-1: clamp(0.25rem, 0.2rem + 0.12vw, 0.375rem);
+  --og-space-2: clamp(0.5rem, 0.4rem + 0.25vw, 0.75rem);
+  --og-space-3: clamp(0.75rem, 0.6rem + 0.35vw, 1rem);
+  --og-space-4: clamp(1rem, 0.85rem + 0.45vw, 1.5rem);
+  --og-space-5: clamp(1.25rem, 1rem + 0.6vw, 2rem);
+  --og-space-6: clamp(1.5rem, 1.15rem + 0.85vw, 2.5rem);
+  --og-space-8: clamp(2rem, 1.4rem + 1.4vw, 3.75rem);
+
+  /*
+   * 主内容区内边距：左/顶/底与全站 p-6 / md:p-8 断点一致（非近似 clamp），
+   * 侧栏 nav pt 与经营/合同/竞品等页 h1 top 共用，避免再漂。
+   * 右侧：对齐 AI 内网圆角主框右缘（main 内 = gutter 外再叠 mainPanelOuterPad）。
+   * --og-main-gutter-r ≡ .og-scroll-host--gutter / 自绘条槽宽；
+   * --og-align-inset-r ≡ 视口右缘 → 主框右缘（fixed 悬浮钮等在 main 外用）。
+   */
+  --og-main-pad: 1.5rem;
+  --og-main-pad-r: 0.25rem;
+  --og-main-gutter-r: 10px;
+  --og-align-inset-r: calc(var(--og-main-gutter-r) + var(--og-main-pad-r));
+  /* 右上角设置钮（FloatingSettings，2rem）+ 间隙：贴主框右上角的标题栏右侧须至少留出此宽度 */
+  --og-settings-fab-reserve: 2.75rem;
+  /* 页头底距 */
+  --og-header-mb: clamp(1rem, 0.85rem + 0.5vw, 1.5rem);
+  /*
+   * 侧栏首项加亮背景条下沿（相对 nav 顶 / 主区 pad 内顶）= 项高。
+   * 经营页签灰轨底沿对齐此值（与 DashboardLayout 首链 highlight 几何同源）；
+   * 不是图标图形下沿。
+   */
+  --og-nav-item-h: calc(2.75rem + var(--og-space-1));
+  --og-nav-icon-size: 1.25rem;
+  /* −1px：灰轨 border-b 计入外沿，使轨线下沿与首项加亮底重合 */
+  --og-tab-rail-y: calc(var(--og-nav-item-h) - 1px);
+  /* 经营总览：三块纵向堆叠；块内左右融合 gap */
+  --og-overview-gap-x: clamp(1rem, 0.55rem + 1.2vw, 2rem);
+  --og-overview-gap-y: clamp(0.75rem, 0.45rem + 0.7vw, 1.25rem);
+  /* 块内左栏宽度：略加宽以容纳主数+「万元」+ 副指标，减少裁切 */
+  --og-overview-kpi-col: clamp(280px, 22vw + 3.5rem, 440px);
+  /* 总览内容最大宽度 */
+  --og-overview-max-w: clamp(1100px, 92vw, 1680px);
+  /*
+   * 底框圆角（经营卡片 / ModulePanel / AI 主圆角框 / 设置面板）：
+   * 与 AI 内网主面板 baseline `rounded-xl`（0.75rem）统一。
+   * 气泡等内层内容可用更大圆角，不强制本 token。
+   */
+  --og-radius-panel: 0.75rem;
+  /* 控件/小块：主题按钮、行内操作等 */
+  --og-radius-control: 0.5rem;
+  /* 框阴影：浅色在 theme.css（左上打光 → 右下投影）；此处仅作兜底 none */
+  --og-shadow-card: none;
+
+  /*
+   * 全站满屏 chrome / 可用高（经营四 tab、汇率、股权等复用）：
+   * chrome ≈ 主区上下 pad + 页头底距 + 灰轨高 + 微调（防外层双滚）。
+   * 可用高优先 100dvh；不支持时回退 100vh（见下方 @supports）。
+   * 勿再写 100vh−200 / 220 等魔数。
+   */
+  --og-page-chrome: calc(
+    var(--og-main-pad) * 2 + var(--og-header-mb) + var(--og-tab-rail-y) + 8px
+  );
+  --og-page-avail-h: calc(100vh - var(--og-page-chrome));
+  /* 兼容旧名：总览 / 经营 tab 私有别名 → 通用 page token */
+  --og-overview-chrome: var(--og-page-chrome);
+  --og-business-tab-avail-h: var(--og-page-avail-h);
+
+  --og-chart-min-h: clamp(
+    140px,
+    18vh + 24px,
+    240px
+  );
+  /*
+   * 总览单行目标高：可用高 / 3（不再 280px 封顶——2560 下会大块留白）。
+   * 布局用 flex-1 + min-h-0 均分；本变量仅作参考/旧引用，勿再作强制 min-h，
+   * 否则 max(chart-min, …) 在极矮视口会撑破 pageShell 冒滚动条。
+   * 150% 系统缩放 ≈ 逻辑视口变矮，calc 随 CSS px 自适应。
+   */
+  --og-overview-row-h: calc(
+    (var(--og-page-avail-h) - 2 * var(--og-overview-gap-y)) / 3
+  );
+}
+
+@supports (height: 100dvh) {
+  :root {
+    --og-page-avail-h: calc(100dvh - var(--og-page-chrome));
+  }
+}
+
+/* 与 Tailwind md:p-8 同断点，保证桌面页标题 top 与竞品/合同等一致；右缘对齐 AI 内网 md:p-1.5 */
+@media (min-width: 768px) {
+  :root {
+    --og-main-pad: 2rem;
+    --og-main-pad-r: 0.375rem;
+  }
+}

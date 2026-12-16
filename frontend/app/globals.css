@@ -1,3 +1,5 @@
+@import "./styles/fluid_tokens.css";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -14,12 +16,116 @@
     --primary: 0 0% 98%;
     --primary-foreground: 240 5.9% 10%;
     --radius: 0.5rem;
+    /* 全站原生滚动条（Cursor 式细胶囊）；新 overflow 容器自动继承，勿再写局部 thumb 色 */
+    --og-scrollbar-size: 8px;
+    --og-scrollbar-thumb: rgba(161, 161, 170, 0.55);
+    --og-scrollbar-thumb-hover: rgba(244, 244, 245, 0.95);
+    --og-scrollbar-thumb-active: #fafafa;
+    --og-scrollbar-track: transparent;
+    --og-scrollbar-ff-thumb: rgba(212, 212, 216, 0.75);
+    --og-scrollbar-ff-track: rgba(39, 39, 42, 0.4);
   }
+}
+
+html {
+  /* 深色方案：帮助 Chromium 走非叠加/可定制经典滚动条绘制路径 */
+  color-scheme: dark;
 }
 
 body {
   @apply bg-zinc-950 text-zinc-100 antialiased;
   font-family: var(--font-sans), system-ui, sans-serif;
+}
+
+/*
+ * 全站滚动条（无箭头）— 单一事实源：
+ * - 任意可滚动节点经 `*` 继承同一细轨道 / 圆角半透明 zinc 滑块（无需再挂局部 class）
+ * - 主壳 / 侧栏：自绘 DOM（OgCustomScrollbar）+ .og-scroll-host 隐藏原生条
+ * - 故意无条：.competitor-scroll* / .competitor-focus-scroll / .competitor-h-scroll（更具体选择器豁免）
+ * 禁止再为页面写 .xxx::-webkit-scrollbar-thumb 分叉，否则会盖过全局。
+ */
+.og-scroll-host {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.og-scroll-host::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+/* 等价 scrollbar-gutter:stable：恒定预留自绘条宽，避免居中页签横跳 */
+.og-scroll-host--gutter {
+  padding-inline-end: var(--og-main-gutter-r);
+  box-sizing: border-box;
+}
+
+/* 自绘条：与原生全局 token 同源（纵/横）；槽宽 = --og-main-gutter-r */
+.og-csb {
+  --og-csb-cross: var(--og-main-gutter-r);
+}
+.og-csb__track {
+  cursor: pointer;
+}
+.og-csb__thumb {
+  border-radius: 9999px;
+  background-color: var(--og-scrollbar-thumb);
+  cursor: grab;
+  transition: background-color 0.12s ease, width 0.12s ease, height 0.12s ease;
+  touch-action: none;
+}
+.og-csb__thumb:hover,
+.og-csb__thumb--active {
+  background-color: var(--og-scrollbar-thumb-hover);
+  cursor: grabbing;
+}
+.og-csb--vertical .og-csb__thumb:hover,
+.og-csb--vertical .og-csb__thumb--active {
+  width: 7px !important;
+}
+.og-csb--horizontal .og-csb__thumb:hover,
+.og-csb--horizontal .og-csb__thumb--active {
+  height: 7px !important;
+}
+
+/*
+ * 全局原生条：* 选择器覆盖所有 overflow 容器（含后续新增）。
+ * Chromium/WebKit：只用 ::-webkit-scrollbar*（胶囊圆角）。勿在 Chromium 设
+ * scrollbar-width/color，否则会改走标准绘制路径、丢掉圆角细胶囊。
+ * Firefox：标准 scrollbar-*（无胶囊，但仍 thin + zinc）。
+ * 类选择器豁免（.og-scroll-host / .competitor-*）特异度更高，隐藏逻辑仍生效。
+ */
+*::-webkit-scrollbar {
+  width: var(--og-scrollbar-size);
+  height: var(--og-scrollbar-size);
+}
+*::-webkit-scrollbar-track {
+  background: var(--og-scrollbar-track);
+}
+*::-webkit-scrollbar-thumb {
+  background-color: var(--og-scrollbar-thumb);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background-color: var(--og-scrollbar-thumb-hover);
+}
+*::-webkit-scrollbar-thumb:active {
+  background-color: var(--og-scrollbar-thumb-active);
+}
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+*::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+@supports (-moz-appearance: none) {
+  *:not(.og-scroll-host):not(.competitor-scroll):not(.competitor-focus-scroll):not(.competitor-h-scroll) {
+    scrollbar-width: thin;
+    scrollbar-color: var(--og-scrollbar-ff-thumb) var(--og-scrollbar-ff-track);
+  }
 }
 
 /* 汇率趋势图：悬停张开手、拖拽握拳，覆盖 Recharts 内部光标 */
@@ -59,6 +165,8 @@ body {
 }
 .competitor-scroll::-webkit-scrollbar {
   display: none;
+  width: 0;
+  height: 0;
 }
 
 /* 竞品财报：章节入场动效（IntersectionObserver 触发） */
@@ -80,6 +188,8 @@ body {
 }
 .competitor-focus-scroll::-webkit-scrollbar {
   display: none;
+  width: 0;
+  height: 0;
 }
 
 /* 竞品财报：统一背景氛围，避免屏间割裂 */
@@ -87,7 +197,7 @@ body {
   background:
     radial-gradient(ellipse 90% 55% at 50% -10%, rgba(37, 99, 235, 0.06), transparent 55%),
     radial-gradient(ellipse 60% 40% at 100% 100%, rgba(34, 197, 94, 0.03), transparent 50%),
-    #09090b;
+    var(--og-bg, #09090b);
 }
 
 /* 竞品财报：横向章节条（Apple 先刷重点式） */
@@ -105,6 +215,8 @@ body {
 }
 .competitor-h-scroll::-webkit-scrollbar {
   display: none;
+  width: 0;
+  height: 0;
 }
 .competitor-h-slide {
   flex: 0 0 min(90vw, 1320px);
@@ -162,77 +274,10 @@ body {
   animation: competitor-scroll-nudge-y 1.55s ease-in-out infinite;
 }
 
-/* AI内网：对话区滚动条（细、半透明，避免与深色底冲突） */
-.chat-panel-scroll {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(113, 113, 122, 0.28) transparent;
+/*
+ * AI 对话区：仅保留 gutter 布局约束；条样式走上方全局 * 规则。
+ * 主路径仍应挂 og-scroll-host + <OgCustomScrollbar />。
+ */
+.chat-panel-scroll:not(.og-scroll-host) {
   scrollbar-gutter: stable;
-}
-.chat-panel-scroll::-webkit-scrollbar {
-  width: 6px;
-}
-.chat-panel-scroll::-webkit-scrollbar-track {
-  background: transparent;
-}
-.chat-panel-scroll::-webkit-scrollbar-thumb {
-  background: rgba(113, 113, 122, 0.22);
-  border-radius: 9999px;
-}
-.chat-panel-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(113, 113, 122, 0.38);
-}
-
-/* Composer textarea：封顶后才滚动；细条、无 stable gutter（避免一溢出就占宽） */
-.composer-textarea-scroll {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(113, 113, 122, 0.32) transparent;
-}
-.composer-textarea-scroll::-webkit-scrollbar {
-  width: 5px;
-}
-.composer-textarea-scroll::-webkit-scrollbar-track {
-  background: transparent;
-}
-.composer-textarea-scroll::-webkit-scrollbar-thumb {
-  background: rgba(113, 113, 122, 0.28);
-  border-radius: 9999px;
-}
-.composer-textarea-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(113, 113, 122, 0.45);
-}
-
-/* 经营分析 3.3/3.4/3.6：细窄、无箭头、全圆角的列表滚动条 */
-.proj-list-scroll::-webkit-scrollbar {
-  width: 10px;
-  border-radius: 9999px;
-}
-.proj-list-scroll::-webkit-scrollbar-button {
-  display: none;
-  width: 0;
-  height: 0;
-}
-.proj-list-scroll::-webkit-scrollbar-track {
-  background: rgba(161, 161, 170, 0.55);
-  border-radius: 9999px;
-}
-.proj-list-scroll::-webkit-scrollbar-thumb {
-  background: #3f3f46;
-  border-radius: 9999px;
-}
-/* 4.1 对比表：更细的滚动条（复用 .proj-list-scroll 的配色，仅缩窄宽度） */
-.proj-scroll-thin::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-.proj-scroll-thin::-webkit-scrollbar-button {
-  display: none;
-  width: 0;
-  height: 0;
-}
-/* Firefox 不支持 ::-webkit-scrollbar，仅在 Firefox 中回退到标准属性 */
-@supports (-moz-appearance: none) {
-  .proj-list-scroll {
-    scrollbar-width: thin;
-    scrollbar-color: #3f3f46 rgba(161, 161, 170, 0.55);
-  }
 }

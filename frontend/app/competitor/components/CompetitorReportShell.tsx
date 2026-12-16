@@ -77,10 +77,10 @@ export function CompetitorReportShell({ editionId = null }: Props) {
 
   if (state.status === "loading") {
     return (
-      <div className="competitor-canvas p-6 md:p-8">
+      <div className="competitor-canvas pt-[var(--og-main-pad)] pl-[var(--og-main-pad)] pb-[var(--og-main-pad)] pr-[var(--og-main-pad-r)]">
         <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">竞品财报</h1>
         <div className="mt-8 flex min-h-[40vh] items-center justify-center">
-          <div className="rounded-lg border border-zinc-800 bg-zinc-900/50 px-8 py-6 text-sm text-zinc-500">
+          <div className="og-card-elev rounded-[length:var(--og-radius-panel)] border border-zinc-800 bg-zinc-900/50 px-8 py-6 text-sm text-zinc-500">
             加载竞品财报…
           </div>
         </div>
@@ -93,7 +93,7 @@ export function CompetitorReportShell({ editionId = null }: Props) {
       editionId && editions.some((e) => e.edition_id === editionId),
     );
     return (
-      <div className="competitor-canvas flex min-h-[60vh] flex-col p-6 md:p-8">
+      <div className="competitor-canvas flex min-h-[60vh] flex-col pt-[var(--og-main-pad)] pl-[var(--og-main-pad)] pb-[var(--og-main-pad)] pr-[var(--og-main-pad-r)]">
         <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">竞品财报</h1>
         <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
           <p className="max-w-md text-sm text-zinc-500">
@@ -107,14 +107,14 @@ export function CompetitorReportShell({ editionId = null }: Props) {
             {editionId ? (
               <Link
                 href={competitorHomeHref()}
-                className="rounded-md border border-zinc-600 bg-zinc-800 px-4 py-2 text-sm text-zinc-200 hover:bg-zinc-700"
+                className="rounded-[length:var(--og-radius-control)] border border-zinc-600 bg-zinc-800 px-4 py-2 text-sm text-zinc-200 hover:bg-zinc-700"
               >
                 返回侧栏默认期次
               </Link>
             ) : null}
             <Link
               href={finance_path || "/finance"}
-              className="rounded-md border border-zinc-600 bg-zinc-800 px-4 py-2 text-sm text-zinc-200 hover:bg-zinc-700"
+              className="rounded-[length:var(--og-radius-control)] border border-zinc-600 bg-zinc-800 px-4 py-2 text-sm text-zinc-200 hover:bg-zinc-700"
             >
               前往财务后台上传
             </Link>
@@ -126,7 +126,7 @@ export function CompetitorReportShell({ editionId = null }: Props) {
 
   if (state.status === "error") {
     return (
-      <div className="competitor-canvas flex min-h-[60vh] flex-col p-6 md:p-8">
+      <div className="competitor-canvas flex min-h-[60vh] flex-col pt-[var(--og-main-pad)] pl-[var(--og-main-pad)] pb-[var(--og-main-pad)] pr-[var(--og-main-pad-r)]">
         <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">竞品财报</h1>
         <div className="flex flex-1 flex-col items-center justify-center gap-3">
           <p className="text-sm text-red-400">{state.message}</p>
@@ -134,7 +134,7 @@ export function CompetitorReportShell({ editionId = null }: Props) {
             {editionId ? (
               <Link
                 href={competitorHomeHref()}
-                className="rounded-md border border-zinc-600 px-3 py-1.5 text-sm text-zinc-300 hover:bg-zinc-800"
+                className="rounded-[length:var(--og-radius-control)] border border-zinc-600 px-3 py-1.5 text-sm text-zinc-300 hover:bg-zinc-800"
               >
                 返回侧栏默认期次
               </Link>
@@ -142,7 +142,7 @@ export function CompetitorReportShell({ editionId = null }: Props) {
             <button
               type="button"
               onClick={() => reload()}
-              className="rounded-md border border-zinc-600 px-3 py-1.5 text-sm text-zinc-300 hover:bg-zinc-800"
+              className="rounded-[length:var(--og-radius-control)] border border-zinc-600 px-3 py-1.5 text-sm text-zinc-300 hover:bg-zinc-800"
             >
               重试
             </button>
@@ -158,7 +158,12 @@ export function CompetitorReportShell({ editionId = null }: Props) {
 
   return (
     <CompetitorScrollProvider jumpToSnap={navigate} activeSnapId={activeSnapId}>
-      <div className="competitor-canvas absolute inset-0 flex flex-col overflow-hidden">
+      {/*
+        absolute inset-0 会绕过 main 的右侧 gutter（og-scroll-host--gutter 的 padding-inline-end），
+        使内容右缘比经营数据多出一个 --og-main-gutter-r；此处补回同值 pr，
+        内容右缘 = 视口 − gutter − --og-main-pad-r（与经营数据页壳一致）。
+      */}
+      <div className="competitor-canvas absolute inset-0 flex flex-col overflow-hidden pr-[var(--og-main-gutter-r)]">
         <CompetitorPageHeader
           activeSnapId={activeSnapId}
           onNavigate={navigate}

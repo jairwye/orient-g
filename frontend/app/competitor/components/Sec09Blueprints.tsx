@@ -47,7 +47,7 @@ function BlueprintShell({
     <FadeInView delayMs={delayMs}>
       <div
         className={
-          "rounded-lg border p-4 sm:p-5 " +
+          "og-card-elev rounded-[length:var(--og-radius-panel)] border p-4 sm:p-5 " +
           (ready ? "border-zinc-800/80 bg-zinc-900/45" : "border-dashed border-zinc-700/80 bg-zinc-950/30")
         }
       >
@@ -78,7 +78,7 @@ export function GovSubsidyDetailPlaceholder({ delayMs = 80 }: { delayMs?: number
       subtitle="补充各公司政府补助明细表后，在此展示分项构成与同比变动。"
       delayMs={delayMs}
     >
-      <div className="overflow-hidden rounded-md border border-zinc-800/80 bg-zinc-900/40">
+      <div className="overflow-hidden rounded-[length:var(--og-radius-control)] border border-zinc-800/80 bg-zinc-900/40">
         <div className="grid grid-cols-5 border-b border-zinc-800/80 bg-zinc-950/50 text-[11px] text-zinc-500">
           {columns.map((c) => (
             <div key={c} className="px-3 py-2 font-medium">
@@ -160,7 +160,7 @@ export function GovSubsidyDetailPanel({
       <div className="mt-5 space-y-4 sm:mt-6">
         <DataTable headers={table.headers} rows={displayRows} compact wrapText delayMs={0} />
         {chartData.length > 0 ? (
-          <div className="rounded-lg border border-zinc-800/80 bg-zinc-900/45 p-3 sm:p-4">
+          <div className="og-card-elev rounded-[length:var(--og-radius-panel)] border border-zinc-800/80 bg-zinc-900/45 p-3 sm:p-4">
             <p className="mb-2 text-xs font-medium text-zinc-400">{CL.govSubsidyDetailTotal}</p>
           <div style={{ height: chartH }}>
             <ResponsiveContainer width="100%" height="100%">
@@ -264,7 +264,7 @@ export function InvestmentDetailPanel({
       <div className="mt-5 space-y-4 sm:mt-6">
         <DataTable headers={table.headers} rows={displayRows} title={CL.investmentDetail} compact wrapText delayMs={0} />
         {chartData.length > 0 ? (
-          <div className="rounded-lg border border-zinc-800/80 bg-zinc-900/45 p-3 sm:p-4">
+          <div className="og-card-elev rounded-[length:var(--og-radius-panel)] border border-zinc-800/80 bg-zinc-900/45 p-3 sm:p-4">
             <p className="mb-2 text-xs font-medium text-zinc-400">{CL.investmentDetailTotal}</p>
             <div style={{ height: chartH }}>
               <ResponsiveContainer width="100%" height="100%">
@@ -333,7 +333,7 @@ export function RndPipelineBlueprint({
       </div>
       <div className="grid gap-3 lg:grid-cols-4">
         {stages.map((stage) => (
-          <div key={stage.key} className="rounded-md border border-zinc-800/70 bg-zinc-900/35 p-2.5">
+          <div key={stage.key} className="rounded-[length:var(--og-radius-control)] border border-zinc-800/70 bg-zinc-900/35 p-2.5">
             <div className="mb-2 flex items-center gap-2">
               <span className="h-2 w-2 rounded-full" style={{ backgroundColor: stage.color }} />
               <span className="text-[11px] font-medium text-zinc-300">{stage.label}</span>
@@ -350,7 +350,7 @@ export function RndPipelineBlueprint({
         ))}
       </div>
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        <div className="rounded-md border border-zinc-800/60 bg-zinc-900/30 p-3">
+        <div className="rounded-[length:var(--og-radius-control)] border border-zinc-800/60 bg-zinc-900/30 p-3">
           <p className="text-[11px] text-zinc-500">各公司在研数量（横条排序）</p>
           <div className="mt-2 space-y-1.5">
             {companyCols.slice(0, 4).map((col, i) => (
@@ -370,7 +370,7 @@ export function RndPipelineBlueprint({
             ))}
           </div>
         </div>
-        <div className="rounded-md border border-zinc-800/60 bg-zinc-900/30 p-3">
+        <div className="rounded-[length:var(--og-radius-control)] border border-zinc-800/60 bg-zinc-900/30 p-3">
           <p className="text-[11px] text-zinc-500">类型分布（SLG / RPG / 休闲…）</p>
           <div className="mt-3 flex h-16 items-end gap-2">
             {["SLG", "RPG", "休闲", "其他"].map((t, i) => (
@@ -411,7 +411,7 @@ export function OperatingProductsBlueprint({
     >
       <div className="overflow-x-auto">
         <div className="min-w-[640px]">
-          <div className="grid grid-cols-[88px_repeat(4,1fr)] gap-px rounded-md border border-zinc-800/70 bg-zinc-800/40 text-[10px]">
+          <div className="grid grid-cols-[88px_repeat(4,1fr)] gap-px rounded-[length:var(--og-radius-control)] border border-zinc-800/70 bg-zinc-800/40 text-[10px]">
             <div className="bg-zinc-950/60 p-2 font-medium text-zinc-500">公司</div>
             {lifecycle.map((h) => (
               <div key={h} className="bg-zinc-950/60 p-2 text-center font-medium text-zinc-500">
@@ -466,7 +466,7 @@ export function PendingSectionPanel({
         {fields.map((f) => (
           <li
             key={f}
-            className="flex items-center gap-2 rounded-md border border-zinc-800/60 bg-zinc-900/40 px-3 py-2 text-xs text-zinc-500"
+            className="flex items-center gap-2 rounded-[length:var(--og-radius-control)] border border-zinc-800/60 bg-zinc-900/40 px-3 py-2 text-xs text-zinc-500"
           >
             <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-zinc-600" />
             {f}

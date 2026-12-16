@@ -7,6 +7,7 @@ import { getAuthHeaders } from "../../lib/auth";
 import { useEquitySnapshotName } from "../../lib/equitySnapshot";
 import { MermaidDiagram } from "../../components/MermaidDiagram";
 import { formatEquityHoldPctDisplay } from "../../lib/formatEquityHoldPct";
+import { OG_FLUID_SPACE } from "../../lib/fluid_type";
 
 type GraphNode = {
   id: string;
@@ -305,7 +306,7 @@ export default function TargetDetailPage() {
   const segOff = "bg-zinc-950 text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200";
 
   return (
-    <div className="p-4 md:p-8">
+    <div className={OG_FLUID_SPACE.mainPad}>
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
             <h1 className="text-xl font-semibold tracking-tight text-zinc-100">公司全景：{titleName}</h1>

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { getAuthHeaders } from "../lib/auth";
 import { useEquitySnapshotName } from "../lib/equitySnapshot";
+import { OG_FLUID_SPACE } from "../lib/fluid_type";
 
 type SummaryResponse = {
   snapshot: { name: string };
@@ -70,7 +71,7 @@ export default function AnalysisDashboardPage() {
   }, [data]);
 
   return (
-    <div className="p-6 md:p-8">
+    <div className={OG_FLUID_SPACE.mainPad}>
         <div className="mb-6 flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
           <div>
             <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">股权全景工作台</h1>

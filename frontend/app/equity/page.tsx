@@ -806,7 +806,7 @@ export default function EquityEntryPage() {
   }
 
   return (
-    <div className="p-4 md:p-6">
+    <div className="pt-4 pl-4 pb-4 pr-[var(--og-main-pad-r)] md:pt-6 md:pl-6 md:pb-6">
       <div className="mb-4 flex flex-col gap-3 border-b border-zinc-800/80 pb-4 lg:flex-row lg:items-center lg:justify-between lg:gap-4">
         <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">股权全景</h1>

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 
+import { OgScrollArea } from "../components/OgCustomScrollbar";
 import { routeLabel, traceStepLabel } from "./agentTraceUtils";
 import type { AgentMeta, AgentTraceStep } from "./types";
 
@@ -35,7 +36,7 @@ export default function AgentTracePanel({
   streaming?: boolean;
 }) {
   const steps = trace || [];
-  const listRef = useRef<HTMLUListElement>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
   const tailSig =
     steps.length > 0
       ? `${steps.length}:${(steps[steps.length - 1]?.message || "").length}`
@@ -66,41 +67,45 @@ export default function AgentTracePanel({
     </>
   );
   const list = (
-    <ul
-      ref={listRef}
-      className={[
-        "space-y-1 overflow-y-auto border-t border-zinc-800/60 px-2.5 py-2",
+    <OgScrollArea
+      fill={false}
+      contentClassName={[
+        "space-y-1 border-t border-zinc-800/60 px-2.5 py-2",
         streaming ? "max-h-80" : "max-h-64",
       ].join(" ")}
+      contentRef={listRef}
+      overflow="y"
     >
-      {steps.map((s, i) => {
-        const draftLabel = traceStepLabel(s.step);
-        return (
-        <li
-          key={`${s.at}-${i}-${s.kind}`}
-          className={[
-            "whitespace-pre-wrap break-words leading-relaxed",
-            s.kind === "thinking" ? "text-zinc-500 italic" : "text-zinc-500",
-            s.kind === "error" ? "text-red-400/90" : "",
-            s.kind === "meta" ? "text-blue-400/80" : "",
-            s.kind === "tool" && s.toolStatus === "completed" ? "text-zinc-600" : "",
-            s.step === "hermes_draft" || s.step === "hermes_reasoning"
-              ? "rounded border border-zinc-800/50 bg-zinc-900/30 px-2 py-1.5"
-              : "",
-          ].join(" ")}
-        >
-          <span className="mr-1.5 font-mono text-[10px] text-zinc-600">{stepIcon(s.kind)}</span>
-          {draftLabel ? (
-            <span className="mr-1.5 not-italic text-zinc-400">{draftLabel} ·</span>
-          ) : null}
-          {s.message}
-          {s.kind === "tool" && s.toolStatus === "completed" ? (
-            <span className="ml-1.5 text-[10px] text-zinc-600">（完成）</span>
-          ) : null}
-        </li>
-        );
-      })}
-    </ul>
+      <ul className="space-y-1">
+        {steps.map((s, i) => {
+          const draftLabel = traceStepLabel(s.step);
+          return (
+            <li
+              key={`${s.at}-${i}-${s.kind}`}
+              className={[
+                "whitespace-pre-wrap break-words leading-relaxed",
+                s.kind === "thinking" ? "text-zinc-500 italic" : "text-zinc-500",
+                s.kind === "error" ? "text-red-400/90" : "",
+                s.kind === "meta" ? "text-blue-400/80" : "",
+                s.kind === "tool" && s.toolStatus === "completed" ? "text-zinc-600" : "",
+                s.step === "hermes_draft" || s.step === "hermes_reasoning"
+                  ? "rounded border border-zinc-800/50 bg-zinc-900/30 px-2 py-1.5"
+                  : "",
+              ].join(" ")}
+            >
+              <span className="mr-1.5 font-mono text-[10px] text-zinc-600">{stepIcon(s.kind)}</span>
+              {draftLabel ? (
+                <span className="mr-1.5 not-italic text-zinc-400">{draftLabel} ·</span>
+              ) : null}
+              {s.message}
+              {s.kind === "tool" && s.toolStatus === "completed" ? (
+                <span className="ml-1.5 text-[10px] text-zinc-600">（完成）</span>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+    </OgScrollArea>
   );
 
   if (forceOpen) {
@@ -118,7 +123,7 @@ export default function AgentTracePanel({
   }
 
   return (
-    <details className={panelClass} open={defaultOpen}>
+    <details className={panelClass} open={defaultOpen || undefined}>
       <summary className="cursor-pointer select-none px-2.5 py-2 text-zinc-400 hover:text-zinc-200">
         {header}
       </summary>

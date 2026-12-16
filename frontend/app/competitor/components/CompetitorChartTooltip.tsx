@@ -55,7 +55,7 @@ export function CompetitorChartTooltip({
   if (!active || !payload?.length) return null;
 
   const shell = (children: ReactNode) => (
-    <div className="rounded-md border border-zinc-600 bg-zinc-900 px-3 py-2 shadow-lg">{children}</div>
+    <div className="rounded-[length:var(--og-radius-control)] border border-zinc-600 bg-zinc-900 px-3 py-2 shadow-lg">{children}</div>
   );
 
   const row = payload[0]?.payload as Record<string, unknown> | undefined;

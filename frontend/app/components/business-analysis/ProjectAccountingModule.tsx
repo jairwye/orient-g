@@ -1,16 +1,10 @@
 "use client";
 
-import { useMemo } from "react";
+import { Fragment, useMemo } from "react";
 import { TrendingDown, TrendingUp } from "lucide-react";
 import {
-  Bar,
-  BarChart,
+  CartesianGrid,
   Cell,
-  Legend,
-  Line,
-  LineChart,
-  Pie,
-  PieChart,
   ReferenceArea,
   ReferenceLine,
   ResponsiveContainer,
@@ -21,16 +15,29 @@ import {
   YAxis,
   ZAxis,
 } from "recharts";
-import { BUSINESS_CHART_COLORS } from "../../lib/business_chart_colors";
-import { formatDecimal1 } from "../../competitor/lib/format";
-import { ChartPanel } from "../../competitor/components/ChartPanel";
+import { OgScrollArea } from "../OgCustomScrollbar";
+import {
+  BUSINESS_CHART_COLORS,
+  BUSINESS_GRID,
+  BUSINESS_PANEL,
+  BUSINESS_SERIES_EXTRA,
+  BUSINESS_TREND_COLORS,
+  BUSINESS_X_AXIS,
+  BUSINESS_Y_AXIS,
+  CHART_CHROME,
+} from "../../lib/business_chart_colors";
+import { OG_FLUID_TEXT } from "../../lib/fluid_type";
+import { formatDecimal1 } from "./format";
+import { FundsRatioBar } from "./KpiCard";
+import { PREV_YEAR_TICK } from "./MonthlyYoyChart";
+import { TabCarouselPanel } from "./TabCarouselPanel";
 import { useProjectAccounting } from "./useBusinessAnalysis";
 import type { ProjectAccountingPayload } from "./types";
 
 function categoryColor(category: string): string {
-  if (category === "端游") return "#3b82f6";
-  if (category === "手游") return "#22c55e";
-  return "#a1a1aa";
+  if (category === "端游") return BUSINESS_CHART_COLORS.current;
+  if (category === "手游") return BUSINESS_SERIES_EXTRA.lime;
+  return BUSINESS_CHART_COLORS.lastYear;
 }
 
 /** 单个指标：数值 + 标签，左侧细竖线（参考图版式，紧凑尺寸） */
@@ -40,29 +47,61 @@ function Metric({
   tone,
   sub,
   rule = false,
+  align = "left",
+  big = false,
 }: {
   value: string;
-  label: string;
+  label?: string;
   tone?: "pos" | "neg";
   sub?: string;
   rule?: boolean;
+  align?: "left" | "center" | "right";
+  /** 主数字：无副标签，字号流体放大，纵向在整行高度内居中（竖线仍贯通整行） */
+  big?: boolean;
 }) {
+  const alignCls =
+    align === "right" ? "text-right justify-end" : align === "center" ? "text-center justify-center" : "";
+  const toneColor =
+    tone === "pos"
+      ? BUSINESS_TREND_COLORS.up
+      : tone === "neg"
+        ? BUSINESS_TREND_COLORS.down
+        : undefined;
   return (
-    <div className={rule ? "border-l-2 border-cyan-400/50 pl-2" : ""}>
+    <div
+      className={
+        `min-w-0 ${rule ? "relative pl-2.5" : ""} ${alignCls} ` +
+        (big ? "flex items-center self-stretch" : "")
+      }
+    >
+      {rule ? (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-y-0 left-0 w-0 border-l border-zinc-800"
+        />
+      ) : null}
       <p
         className={
-          "flex items-center gap-1 truncate text-[17px] font-bold tabular-nums leading-tight " +
-          (tone === "pos" ? "text-emerald-400" : tone === "neg" ? "text-red-400" : "text-white")
+          `flex min-w-0 items-center gap-1 truncate font-bold tabular-nums leading-tight ${alignCls} ` +
+          (toneColor ? "" : "og-text-strong")
         }
+        style={{
+          ...(toneColor ? { color: toneColor } : null),
+          /* 主数字：随网格宽度（cqw）与所在段高（cqh）取小，流体放大并设上下限；
+           * 次级数字：随段高缩放（段高 ≥ ~106px 为 17px） */
+          fontSize: big ? "clamp(1rem, min(6cqw, 26cqh), 2rem)" : "clamp(0.6875rem, 16cqh, 1.0625rem)",
+        }}
       >
         {tone === "pos" && <TrendingUp className="h-3.5 w-3.5 shrink-0" />}
         {tone === "neg" && <TrendingDown className="h-3.5 w-3.5 shrink-0" />}
         {value}
       </p>
-      <p className="mt-0.5 truncate text-[11px] text-zinc-400">
-        {label}
-        {sub ? <span className="text-zinc-500"> · {sub}</span> : null}
-      </p>
+      {label || sub ? (
+        <p className="mt-0.5 truncate text-zinc-400" style={{ fontSize: "clamp(0.5625rem, 10.4cqh, 0.6875rem)" }}>
+          {label}
+          {sub ? <span className="text-zinc-500"> · {sub}</span> : null}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -71,9 +110,12 @@ function pct(v: number | null | undefined): string {
   return v == null ? "—" : `${Number(v).toFixed(1)}%`;
 }
 
-/** 列表滚动条样式见 globals.css 的 .proj-list-scroll；proj-scroll-thin 统一缩窄为 6px
- *  -mr-4 抵消卡片 p-4 的右内边距，让滚动条贴到卡片最右侧 */
-const LIST_SCROLL = "proj-list-scroll proj-scroll-thin -mr-4 overflow-y-auto pr-4";
+/** 嵌入轮播内容框（框已有边/圆角，这里仅留内边距） */
+const EMBEDDED_PANEL = "flex h-full min-h-0 min-w-0 flex-col overflow-hidden p-[var(--og-space-4)]";
+
+/** 列表贴卡片右缘：-mr-4 抵消 p-4，自绘条叠在卡片右缘 */
+const LIST_SCROLL_SHELL = "min-h-0 flex-1 -mr-4 w-[calc(100%+1rem)] [container-type:size]";
+const LIST_SCROLL_CONTENT = "pr-4";
 
 function signed(v: number): string {
   return `${v > 0 ? "+" : v < 0 ? "−" : ""}${formatDecimal1(Math.abs(v))}`;
@@ -92,173 +134,171 @@ function signedPct(v: number): string {
 
 type ProjectCardData = ProjectAccountingPayload["cards"][number];
 
-/** 全项目（Total Number）：3 列 × 2 行 */
-function TotalBlock({ card }: { card: ProjectCardData }) {
+/**
+ * 全项目 / 端游 / 手游：同一套行结构（标题列 + 3 列 × 2 行，字段顺序与对齐一致）。
+ * 三段平铺于同一张总卡，仅用细分隔线，不再套内嵌小卡。
+ * 上行：流水(大号主数字) / 同比(额+率) / KPI 达成率；下行：利润(大号主数字) / 同比(额+率) / 利润率
+ */
+function SummaryRow({ card }: { card: ProjectCardData }) {
+  // 有上年同期数才显示同比块（null / undefined / 0 均视为无）；无则中间块不渲染，右块仍落第 3 列右对齐
+  const hasFlowPrior = card.flowLastYear != null && card.flowLastYear !== 0;
+  const hasProfitPrior = card.profitLastYear != null && card.profitLastYear !== 0;
+  const displayTitle = card.title === "全项目" ? "总体" : card.title;
+
+  /* 行标签（流水 / 利润）：竖排直立（两字竖着排），在所在行高度内上下居中、列内水平居中；
+   * 位于标题列与竖线之间 */
+  const rowLabel = (text: string) => (
+    <div className="col-start-2 flex min-w-0 items-center justify-center self-stretch">
+      <span
+        className={`${OG_FLUID_TEXT.muted} font-medium leading-none tracking-widest text-zinc-500`}
+        style={{
+          writingMode: "vertical-rl",
+          textOrientation: "upright",
+          /* 行标签（两字竖排）随段高缩放，避免小视口下撑高行 */
+          fontSize: "clamp(0.6875rem, 13cqh, 1rem)",
+        }}
+      >
+        {text}
+      </span>
+    </div>
+  );
+
   return (
-    <div>
-      <p className="mb-3 text-sm font-bold text-cyan-300">{card.title}</p>
-      <div className="grid grid-cols-3 gap-x-5 gap-y-3.5">
-        {/* 第一行：流水 / 流水同比增减额+增减率 / KPI 达成率（仅流水带竖线） */}
-        <Metric value={formatDecimal1(card.flow)} label="流水" rule />
+    /* 单一网格：标题(跨两行) | 行标签 | 3 数据列；三段共用同一列结构，竖向天然对齐 */
+    <div
+      data-summary-grid=""
+      className="grid min-w-0 grid-cols-[1.5rem_1.25rem_minmax(0,1.45fr)_minmax(0,1fr)_minmax(0,1fr)] items-start gap-x-[var(--og-space-2)]"
+      style={{ containerType: "inline-size", rowGap: "clamp(0.125rem, 5cqh, var(--og-space-2))" }}
+    >
+      {/* 段标题：直立单字纵向排布，跨两行整段高度「上下两端对齐」（首字顶贴段首行顶、末字底贴段末行底）、
+       * 列内水平居中；层级高于行标签（tab > muted）。padding 补偿字形/数字行盒的内部留白，随段高 cqh 缩放 */}
+      <div
+        data-summary-title=""
+        className="col-start-1 row-span-2 flex min-w-0 flex-col items-center justify-between self-stretch"
+        style={{ paddingTop: "3.2cqh", paddingBottom: "4cqh" }}
+      >
+        {Array.from(displayTitle).map((ch, idx) => (
+          <span
+            key={`${ch}-${idx}`}
+            className={`${OG_FLUID_TEXT.tab} font-semibold leading-none text-zinc-300`}
+          >
+            {ch}
+          </span>
+        ))}
+      </div>
+      {/* 三列等宽铺满：左列左对齐 / 中列居中 / 右列右对齐（贴卡片内容右缘） */}
+      {rowLabel("流水")}
+      <Metric value={formatDecimal1(card.flow)} rule big />
+      {hasFlowPrior ? (
         <Metric
           value={signed(card.flowYoy)}
           tone={card.flowYoy >= 0 ? "pos" : "neg"}
           label="同比"
           sub={card.flowYoyRate != null ? `${card.flowYoyRate.toFixed(1)}%` : "—"}
+          align="center"
         />
-        <Metric value={pct(card.kpiRate)} label="KPI 达成率" />
+      ) : null}
+      <div className="col-start-5 min-w-0">
+        <Metric value={pct(card.kpiRate)} label="KPI 达成率" align="right" />
+      </div>
 
-        {/* 第二行：利润 / 利润同比增减额+增减率 / 利润率（仅利润带竖线） */}
-        <Metric value={formatDecimal1(card.profit)} label="利润" rule />
+      {rowLabel("利润")}
+      <Metric value={formatDecimal1(card.profit)} rule big />
+      {hasProfitPrior ? (
         <Metric
           value={signed(card.profitYoy)}
           tone={card.profitYoy >= 0 ? "pos" : "neg"}
           label="同比"
           sub={card.profitYoyRate != null ? `${card.profitYoyRate.toFixed(1)}%` : "—"}
+          align="center"
         />
-        <Metric value={pct(card.profitMargin)} label="利润率" />
+      ) : null}
+      <div className="col-start-5 min-w-0">
+        <Metric value={pct(card.profitMargin)} label="利润率" align="right" />
       </div>
     </div>
   );
 }
 
-/** 端游 / 手游：2 列 × 3 行（内嵌小卡） */
-function CategoryBlock({ card, total }: { card: ProjectCardData; total: ProjectCardData }) {
-  const flowShare = total.flow ? (card.flow / total.flow) * 100 : null;
-  const profitShare = total.profit ? (card.profit / total.profit) * 100 : null;
-
-  return (
-    <div className="rounded-lg border border-cyan-900/60 bg-[#0a1626]/80 p-4">
-      <p className="mb-3 text-sm font-bold text-cyan-300">{card.title}</p>
-      <div className="grid grid-cols-2 gap-x-5">
-        {/* 左列：流水组（不带竖线） */}
-        <div className="flex flex-col gap-3">
-          <Metric value={formatDecimal1(card.flow)} label="流水" sub={`占比 ${flowShare != null ? flowShare.toFixed(1) : "—"}%`} />
-          <Metric
-            value={signed(card.flowYoy)}
-            tone={card.flowYoy >= 0 ? "pos" : "neg"}
-            label="同比"
-            sub={card.flowYoyRate != null ? `${card.flowYoyRate.toFixed(1)}%` : "—"}
-          />
-          <Metric value={pct(card.kpiRate)} label="KPI 达成率" />
-        </div>
-
-        {/* 右列：利润组（整列一根竖线） */}
-        <div className="flex flex-col gap-3 border-l-2 border-cyan-400/50 pl-3">
-          <Metric value={formatDecimal1(card.profit)} label="利润" sub={`占比 ${profitShare != null ? profitShare.toFixed(1) : "—"}%`} />
-          <Metric
-            value={signed(card.profitYoy)}
-            tone={card.profitYoy >= 0 ? "pos" : "neg"}
-            label="同比"
-            sub={card.profitYoyRate != null ? `${card.profitYoyRate.toFixed(1)}%` : "—"}
-          />
-          <Metric value={pct(card.profitMargin)} label="利润率" />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/** 3.1：三张卡片合并为一张总卡（全项目在上、端游/手游在下） */
+/** 3.1：一张总卡，全项目 / 端游 / 手游三段结构一致、平铺（细分隔线，无卡中卡）；视口适配，无滚动条 */
 function CardRow({ data }: { data: ProjectAccountingPayload }) {
   const total = data.cards.find((c) => c.title === "全项目") ?? data.cards[data.cards.length - 1];
   const subs = data.cards.filter((c) => c !== total);
+  const rows = [total, ...subs];
 
   return (
-    <div className="mx-auto w-full max-w-[600px] rounded-xl border border-sky-900/40 bg-gradient-to-br from-[#0a1421] to-[#0d1b2c] p-5">
-      <TotalBlock card={total} />
-      <div className="mt-5 grid gap-4 md:grid-cols-2">
-        {subs.map((c) => (
-          <CategoryBlock key={c.title} card={c} total={total} />
-        ))}
-      </div>
+    <div className={`flex min-h-0 flex-1 flex-col ${BUSINESS_PANEL.cardPad}`}>
+      {rows.map((c, i) => (
+        <Fragment key={c.title}>
+          {/* 段间分隔：两端渐消细线（与经营总览同一套 via-zinc-800，浅色主题由 theme.css 重映射） */}
+          {i > 0 ? (
+            <div
+              aria-hidden
+              data-section-divider=""
+              className="h-px shrink-0 bg-gradient-to-r from-transparent via-zinc-800 to-transparent"
+            />
+          ) : null}
+          {/* 每段是尺寸容器（container-type:size）：段高由 flex-1 均分卡高，内部字号/行距用 cqh 随段高缩放 */}
+          <div className="min-h-0 min-w-0 flex-1" data-summary-seg="" style={{ containerType: "size" }}>
+            <div
+              className="flex h-full min-w-0 flex-col justify-center"
+              style={{
+                paddingTop: i === 0 ? 0 : "clamp(0.125rem, 6cqh, var(--og-space-2))",
+                paddingBottom: i === rows.length - 1 ? 0 : "clamp(0.125rem, 6cqh, var(--og-space-2))",
+              }}
+            >
+              <SummaryRow card={c} />
+            </div>
+          </div>
+        </Fragment>
+      ))}
     </div>
   );
 }
 
-/** 3.2：海外流水占比（改进版环形图：圆心总额 + 图例带数值与占比） */
+/**
+ * 3.2：海外流水占比。
+ * 数据（总流水 / 海外 / 国内）单行排列；柱复用经营总览资金卡的 FundsRatioBar
+ * （1.4rem 高、站点蓝 0.25→1 渐变、白刻度线、百分比在条上）。图例暂不显示。
+ */
 function OverseasRatioCard({ data }: { data: ProjectAccountingPayload }) {
   const domestic = data.overseasRatio.domestic;
   const overseas = data.overseasRatio.overseas;
   const total = domestic + overseas;
   const pctOf = (v: number) => (total > 0 ? (v / total) * 100 : 0);
 
-  const pieData = [
-    { key: "domestic", name: "国内", value: domestic, color: "#1e4a8a" },
-    { key: "overseas", name: "海外", value: overseas, color: "#60a5fa" },
-  ];
+  const overseasPct = Math.min(100, Math.max(0, pctOf(overseas)));
+  /* 数据项字号/字重/色与经营总览资金卡副数据（FundsLabelAmount）一致：
+   * 标签 body·medium·zinc-500、金额 tab·semibold·zinc-500，基线对齐 */
+  const dataItem = (label: string, amount: string, cls: string) => (
+    <span className={`inline-flex min-w-0 items-baseline gap-x-[var(--og-space-2)] leading-none ${cls}`}>
+      <span className={`shrink-0 truncate leading-none ${OG_FLUID_TEXT.body} font-medium tracking-wide text-zinc-500`}>
+        {label}
+      </span>
+      <span className={`min-w-0 truncate tabular-nums leading-none ${OG_FLUID_TEXT.tab} font-semibold text-zinc-500`}>
+        {amount}
+      </span>
+    </span>
+  );
 
+  /* 高度随内容（shrink-0，无 h-full / 无 flex-1 留白）；多余高度由父列让给左 1 卡片 */
   return (
-    <div className="flex h-[310px] w-full max-w-[320px] flex-col rounded-xl border border-sky-900/40 bg-gradient-to-br from-[#0a1421] to-[#0d1b2c] p-4">
-      <p className="mb-2 text-sm font-bold text-cyan-300">海外流水占比</p>
+    <div className={`flex min-h-0 flex-col ${BUSINESS_PANEL.cardPad}`} data-overseas-card="">
+      <p className="mb-1 shrink-0 truncate text-sm font-medium text-zinc-300">海外流水占比</p>
 
-      <div className="relative min-h-0 flex-1">
-        <ResponsiveContainer width="100%" height="100%">
-          <PieChart>
-            <Pie
-              data={pieData}
-              dataKey="value"
-              nameKey="name"
-              innerRadius="62%"
-              outerRadius="86%"
-              paddingAngle={2}
-              stroke="none"
-              startAngle={90}
-              endAngle={-270}
-            >
-              {pieData.map((d) => (
-                <Cell key={d.key} fill={d.color} />
-              ))}
-            </Pie>
-            <Tooltip formatter={(v: number) => formatDecimal1(v)} />
-          </PieChart>
-        </ResponsiveContainer>
-
-        {/* 圆心：海外流水总额 + 占比 */}
-        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-          <p className="text-[10px] text-zinc-500">海外流水</p>
-          <p className="text-base font-bold tabular-nums text-zinc-100">{formatDecimal1(overseas)}</p>
-          <p className="text-[10px] tabular-nums text-cyan-300">占 {pctOf(overseas).toFixed(1)}%</p>
+      <div className="flex min-w-0 flex-col gap-[var(--og-space-2)]">
+        {/* 数据单行：不换行；窄时各段 truncate，不裁切相邻段 */}
+        <div
+          data-overseas-data-row=""
+          className="flex min-w-0 shrink-0 flex-nowrap items-baseline justify-between gap-x-[var(--og-space-2)] whitespace-nowrap"
+        >
+          {dataItem("总流水", formatDecimal1(total), "justify-start")}
+          {dataItem("海外", formatDecimal1(overseas), "justify-center")}
+          {dataItem("国内", formatDecimal1(domestic), "justify-end")}
         </div>
-      </div>
-
-      {/* 图例：带数值与占比 */}
-      <div className="mt-2 shrink-0 space-y-1">
-        {pieData.map((d) => (
-          <div key={d.key} className="flex items-center justify-between text-[11px]">
-            <span className="flex items-center gap-1.5 text-zinc-400">
-              <i className="inline-block h-2 w-2 rounded-sm" style={{ background: d.color }} />
-              {d.name}
-            </span>
-            <span className="tabular-nums text-zinc-300">
-              {formatDecimal1(d.value)}
-              <span className="ml-1 text-zinc-500">{pctOf(d.value).toFixed(1)}%</span>
-            </span>
-          </div>
-        ))}
+        <FundsRatioBar ratioPct={total > 0 ? overseasPct : undefined} align="left" heightClass="h-[2rem]" />
       </div>
     </div>
-  );
-}
-
-function OverseasDonut({ data }: { data: ProjectAccountingPayload }) {
-  const pieData = [
-    { name: "国内", value: data.overseasRatio.domestic },
-    { name: "海外", value: data.overseasRatio.overseas },
-  ];
-  return (
-    <ChartPanel title="海外流水占比" height="h-[300px]">
-      <ResponsiveContainer width="100%" height="100%">
-        <PieChart>
-          <Pie data={pieData} dataKey="value" nameKey="name" innerRadius="60%" outerRadius="85%" paddingAngle={2} stroke="none">
-            <Cell fill={BUSINESS_CHART_COLORS.current} />
-            <Cell fill={BUSINESS_CHART_COLORS.actual} />
-          </Pie>
-          <Tooltip formatter={(v: number) => formatDecimal1(v)} />
-          <Legend verticalAlign="bottom" />
-        </PieChart>
-      </ResponsiveContainer>
-    </ChartPanel>
   );
 }
 
@@ -275,8 +315,8 @@ function FlowProfitScatterTooltip({
   const p = payload[0].payload;
   return (
     <div className="rounded-md border border-zinc-600 bg-zinc-900 px-3 py-2 shadow-lg">
-      <p className="mb-1.5 text-xs font-medium text-zinc-100">{p.name}</p>
-      <ul className="space-y-0.5 text-xs tabular-nums text-zinc-300">
+      <p className="mb-1.5 text-xs font-medium text-zinc-400">{p.name}</p>
+      <ul className="space-y-0.5 text-sm tabular-nums text-zinc-100">
         <li>流水：{formatDecimal1(p.flow)}</li>
         <li>利润：{formatDecimal1(p.profit)}</li>
       </ul>
@@ -300,6 +340,26 @@ function niceIntegerTicks(min: number, max: number, target = 5): { domain: [numb
   for (let v = lo; v <= hi + step * 1e-9; v += step) ticks.push(Number(v.toFixed(6)));
   return { domain: [lo, hi], ticks };
 }
+
+/**
+ * 流水-利润分布：左右留白对称。
+ * 左：Y 轴刻度文字左缘贴齐面板标题左缘（margin.left=0，YAxis 宽度仅容纳 4 位刻度）；
+ * 右：仅留 X 轴末刻度文字半宽，使绘图区右缘贴齐面板内容右缘（与标题行右缘一致）。
+ */
+/**
+ * 轴 / 网格统一取 BUSINESS_X_AXIS / BUSINESS_Y_AXIS / BUSINESS_GRID（business_chart_colors.ts）；
+ * 此处仅把 Y 轴宽度覆盖为 SCATTER_YAXIS_W（紧凑 4 位刻度，对齐面板标题左缘）。
+ * 零线 / 均值线用 BUSINESS_CHART_COLORS.lastYear（#52525b）。
+ */
+const CHART_AXIS_LINE_STROKE = CHART_CHROME.axisLine;
+const SCATTER_YAXIS_W = 34;
+/** bottom=0：图表底贴满面板内容区；X 轴高度仅容纳刻度文字（≈ 轴线+tickMargin+字高），
+ * 使刻度文字下缘距面板外框底 ≈ 面板内边距（与标题左缘内边距一致） */
+const SCATTER_MARGIN = { top: 20, right: 12, bottom: 0, left: 0 } as const;
+const SCATTER_PLOT_LEFT = SCATTER_MARGIN.left + SCATTER_YAXIS_W;
+const SCATTER_XAXIS_H = 18;
+/** 象限标签（亏损侧）贴绘图区底边：容器底 → margin.bottom → X 轴高度 */
+const SCATTER_PLOT_BOTTOM = SCATTER_MARGIN.bottom + SCATTER_XAXIS_H;
 
 function FlowProfitScatter({
   data,
@@ -361,12 +421,12 @@ function FlowProfitScatter({
       marginSegment = [unique[0], unique[unique.length - 1]];
     }
   }
-  const MARGIN_LINE_COLOR = "#fbbf24";
+  const MARGIN_LINE_COLOR = BUSINESS_SERIES_EXTRA.amber;
 
   return (
-    <div className="flex h-[410px] flex-col rounded-xl border border-sky-900/40 bg-gradient-to-br from-[#0a1421] to-[#0d1b2c] p-4">
+    <div className={`flex h-full min-h-0 flex-col ${BUSINESS_PANEL.cardPad}`}>
       <div className="mb-1 flex shrink-0 flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-bold text-cyan-300">流水-利润分布</h3>
+        <h3 className="text-sm font-medium text-zinc-300">流水-利润分布</h3>
         <div className="flex flex-wrap items-center gap-3 text-[10px] text-zinc-400">
           {categories.map((c) => (
             <span key={c} className="flex items-center gap-1">
@@ -390,32 +450,35 @@ function FlowProfitScatter({
       <div className="relative min-h-0 flex-1">
         {/* 象限标签固定在四角，避免压住数据点 */}
         <div className="pointer-events-none absolute inset-0 z-10">
-          <span className="absolute left-9 top-1 text-[10px] text-zinc-500">低流水 · 盈利</span>
-          <span className="absolute right-3 top-1 text-[10px] text-zinc-500">高流水 · 盈利</span>
-          <span className="absolute bottom-7 left-9 text-[10px] text-zinc-500">低流水 · 亏损</span>
-          <span className="absolute bottom-7 right-3 text-[10px] text-zinc-500">高流水 · 亏损</span>
+          <span className="absolute top-1 text-[10px] text-zinc-500" style={{ left: SCATTER_PLOT_LEFT + 4 }}>低流水 · 盈利</span>
+          <span className="absolute top-1 text-[10px] text-zinc-500" style={{ right: SCATTER_MARGIN.right + 4 }}>高流水 · 盈利</span>
+          <span className="absolute text-[10px] text-zinc-500" style={{ left: SCATTER_PLOT_LEFT + 4, bottom: SCATTER_PLOT_BOTTOM + 2 }}>低流水 · 亏损</span>
+          <span className="absolute text-[10px] text-zinc-500" style={{ right: SCATTER_MARGIN.right + 4, bottom: SCATTER_PLOT_BOTTOM + 2 }}>高流水 · 亏损</span>
         </div>
 
         <ResponsiveContainer width="100%" height="100%">
-          <ScatterChart margin={{ top: 20, right: 20, bottom: 18, left: 4 }}>
+          <ScatterChart margin={SCATTER_MARGIN}>
+            <CartesianGrid {...BUSINESS_GRID} />
             <XAxis
+              {...BUSINESS_X_AXIS}
               type="number"
               dataKey="flow"
               name="流水"
+              height={SCATTER_XAXIS_H}
               domain={xNice.domain}
               ticks={xNice.ticks}
               allowDecimals={false}
-              tick={{ fill: "#a1a1aa", fontSize: 10 }}
               tickFormatter={(v: number) => Math.round(v).toLocaleString("zh-CN")}
             />
             <YAxis
+              {...BUSINESS_Y_AXIS}
               type="number"
               dataKey="profit"
               name="利润"
+              width={SCATTER_YAXIS_W}
               domain={yNice.domain}
               ticks={yNice.ticks}
               allowDecimals={false}
-              tick={{ fill: "#a1a1aa", fontSize: 10 }}
               tickFormatter={(v: number) => Math.round(v).toLocaleString("zh-CN")}
             />
             <ZAxis type="number" dataKey="z" range={[60, 420]} />
@@ -424,8 +487,8 @@ function FlowProfitScatter({
             <ReferenceArea x1={xNice.domain[0]} x2={avgFlow} y1={0} y2={yNice.domain[1]} fill="#38bdf8" fillOpacity={0.05} stroke="none" />
             <ReferenceArea x1={avgFlow} x2={xNice.domain[1]} y1={yNice.domain[0]} y2={0} fill="#f59e0b" fillOpacity={0.05} stroke="none" />
             <ReferenceArea x1={xNice.domain[0]} x2={avgFlow} y1={yNice.domain[0]} y2={0} fill="#ef4444" fillOpacity={0.05} stroke="none" />
-            <ReferenceLine x={avgFlow} stroke="#52525b" strokeDasharray="4 4" />
-            <ReferenceLine y={0} stroke="#52525b" strokeDasharray="4 4" />
+            <ReferenceLine x={avgFlow} stroke={BUSINESS_CHART_COLORS.lastYear} strokeDasharray="4 4" />
+            <ReferenceLine y={0} stroke={BUSINESS_CHART_COLORS.lastYear} strokeDasharray="4 4" />
             {marginSegment && (
               <ReferenceLine
                 segment={marginSegment}
@@ -434,7 +497,7 @@ function FlowProfitScatter({
                 strokeWidth={1.5}
               />
             )}
-            <Tooltip cursor={{ strokeDasharray: "3 3" }} content={<FlowProfitScatterTooltip />} />
+            <Tooltip cursor={{ strokeDasharray: "3 3", stroke: CHART_AXIS_LINE_STROKE }} content={<FlowProfitScatterTooltip />} />
             <Scatter data={points} shape="circle">
               {points.map((p, i) => (
                 <Cell
@@ -455,40 +518,45 @@ function FlowProfitScatter({
   );
 }
 
-function FlowAchievementBar({ data }: { data: ProjectAccountingPayload }) {
-  const chartData = useMemo(
-    () => data.flowAchievement.labels.map((name, i) => ({ name, 实际: data.flowAchievement.actual[i], 目标: data.flowAchievement.target[i] })),
-    [data]
-  );
-  return (
-    <ChartPanel title="项目流水达成率（实际 vs 目标）" height="h-[480px]">
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={chartData} layout="vertical" margin={{ top: 8, right: 8, left: 8, bottom: 8 }}>
-          <XAxis type="number" tick={{ fill: "#a1a1aa", fontSize: 11 }} />
-          <YAxis type="category" dataKey="name" width={110} tick={{ fill: "#a1a1aa", fontSize: 11 }} />
-          <Tooltip formatter={(v: number) => formatDecimal1(v)} />
-          <Legend />
-          <Bar dataKey="实际" fill={BUSINESS_CHART_COLORS.actual} barSize={14} />
-          <Bar dataKey="目标" fill={BUSINESS_CHART_COLORS.target} barSize={14} />
-        </BarChart>
-      </ResponsiveContainer>
-    </ChartPanel>
-  );
-}
-
 /**
  * 3.3 + 3.5 合并：项目流水达成（实际 vs 目标，含上年参考）
  * 版式参考「Target Achievement」：左侧名称、右侧分段进度条、超出滚动。
  */
-const TARGET_COLOR = "#f59e0b"; // 本年实际（琥珀，顶层）
-const LASTYEAR_COLOR = "#589fe7"; // 上年同期（RGB 88,159,231，中层）
-const KPI_COLOR = "#2a6f79"; // KPI-B（墨青，底层基准）
+const KPI_COLOR = BUSINESS_SERIES_EXTRA.violet; // KPI 基准
+/** 项目同比增减额：增 = 站点蓝，减 = 瀑布/树图「亏损橙」 */
+const DELTA_UP_COLOR = BUSINESS_CHART_COLORS.current;
+const DELTA_DOWN_COLOR = BUSINESS_SERIES_EXTRA.orange;
+const deltaColor = (v: number) => (v >= 0 ? DELTA_UP_COLOR : DELTA_DOWN_COLOR);
+
+/**
+ * 右侧轮播图示尺寸（流体）：三张表统一行高 = 列表可视高度 ÷ 10（基于 LIST_SCROLL_SHELL 的
+ * 容器高度 cqh），默认视口直接显示约 10 行，其余通过 OgScrollArea 自绘滚动条查看。
+ * 行内字号 / 柱高随行高放大（clamp 限幅，防变形）。
+ */
+const ROW_H = "max(2.75rem, 10cqh)"; // 单行总高
+const BAR_H = `calc(${ROW_H} - 13px)`; // 柱本体高（扣除行内上下留白 8px + 条下刻度 5px）
+const FS_NAME = `clamp(13px, calc(${ROW_H} * 0.22), 16px)`; // 项目名
+const FS_VAL = `clamp(11px, calc(${ROW_H} * 0.18), 14px)`; // 主数值
+const FS_SUB = `clamp(10px, calc(${ROW_H} * 0.16), 13px)`; // 同比 / 达成率等次级数字
+const BAR_RADIUS = "0.375rem"; // 柱外端圆角（同 MonthlyYoyChart 圆角思路）
+
+/** 本年蓝渐变（同 MonthlyYoyChart：current 0.25→1），从零轴向外端渐实；负值反向 */
+function barGradient(color: string, negative: boolean): string {
+  return `linear-gradient(to ${negative ? "left" : "right"}, ${color}40, ${color})`;
+}
+function currentGradient(negative: boolean): string {
+  return barGradient(BUSINESS_CHART_COLORS.current, negative);
+}
+/** KPI-B 紫渐变：与本年柱同向、同透明度走向（0.25→1），以 KPI 紫为基色 */
+function kpiGradient(negative: boolean): string {
+  return barGradient(KPI_COLOR, negative);
+}
 
 const NAME_W = 112; // 项目名列宽
 const META_W = 84; // 本年实际 + 同比列宽
 const RATE_W = 56; // 达成率列宽
 
-function ProjectTargetChart({ data }: { data: ProjectAccountingPayload }) {
+function ProjectTargetChart({ data, embedded = false }: { data: ProjectAccountingPayload; embedded?: boolean }) {
   const rows = data.flowAchievement.labels.map((name, i) => {
     const actual = data.flowAchievement.actual[i] ?? 0;
     const target = data.flowAchievement.target[i] ?? 0;
@@ -498,8 +566,8 @@ function ProjectTargetChart({ data }: { data: ProjectAccountingPayload }) {
     return { name, actual, target, lastYear, yoyRate };
   }).sort((a, b) => b.actual - a.actual); // 按本年实际流水从高到低
 
-  const posMax = Math.max(...rows.flatMap((r) => [r.actual, r.target, r.lastYear, 0]));
-  const negMax = Math.max(...rows.flatMap((r) => [-r.actual, -r.target, -r.lastYear, 0]));
+  const posMax = Math.max(...rows.flatMap((r) => [r.actual, r.lastYear, r.target, 0]));
+  const negMax = Math.max(...rows.flatMap((r) => [-r.actual, -r.lastYear, -r.target, 0]));
   // 刻度固定按 1000（万元）为步长，正负两侧都取 1000 的整数倍
   const step = 1000;
   const negAxis = Math.ceil(negMax / step) * step;
@@ -519,18 +587,27 @@ function ProjectTargetChart({ data }: { data: ProjectAccountingPayload }) {
   };
 
   return (
-    <div className="flex h-[410px] flex-col rounded-xl border border-sky-900/40 bg-gradient-to-br from-[#0a1421] to-[#0d1b2c] p-4">
-      <div className="mb-1 flex shrink-0 flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-bold text-cyan-300">项目流水</h3>
-        <div className="flex items-center gap-3 text-[10px] text-zinc-400">
-          <span className="flex items-center gap-1">
-            <i className="inline-block h-2 w-4 rounded-sm" style={{ background: KPI_COLOR }} />KPI-B
+    <div className={embedded ? EMBEDDED_PANEL : `flex h-full min-h-0 flex-col ${BUSINESS_PANEL.cardPad}`}>
+      <div className={`mb-1 flex shrink-0 flex-wrap items-center gap-2 ${embedded ? "justify-end" : "justify-between"}`}>
+        {!embedded && <h3 className="text-sm font-medium text-zinc-300">项目流水</h3>}
+        <div className="flex shrink-0 items-center gap-3 whitespace-nowrap text-[10px] text-zinc-400">
+          <span className="flex items-center gap-1 whitespace-nowrap">
+            <i className="inline-block h-2 w-4 rounded-sm" style={{ background: kpiGradient(false) }} />
+            KPI-B
           </span>
-          <span className="flex items-center gap-1">
-            <i className="inline-block h-2 w-4 rounded-sm" style={{ background: LASTYEAR_COLOR }} />上年同期
+          <span className="flex items-center gap-1 whitespace-nowrap">
+            <i
+              className="inline-block h-2 w-4 rounded-sm"
+              style={{ background: currentGradient(false) }}
+            />
+            本年实际
           </span>
-          <span className="flex items-center gap-1">
-            <i className="inline-block h-2 w-4 rounded-sm" style={{ background: TARGET_COLOR }} />本年实际
+          <span className="flex items-center gap-1 whitespace-nowrap">
+            <i
+              className="inline-block h-3 w-[2px] rounded-full"
+              style={{ background: PREV_YEAR_TICK }}
+            />
+            上年同期
           </span>
         </div>
       </div>
@@ -557,34 +634,63 @@ function ProjectTargetChart({ data }: { data: ProjectAccountingPayload }) {
           </div>
 
           {/* 项目列表：约 10 行可见，其余滚动 */}
-          <div className={`min-h-0 flex-1 ${LIST_SCROLL}`}>
+          <OgScrollArea
+            className={LIST_SCROLL_SHELL}
+            contentClassName={LIST_SCROLL_CONTENT}
+            overflow="y"
+          >
             {rows.map((r) => {
               const actualPct = toPct(r.actual);
               const rate = r.target > 0 ? (r.actual / r.target) * 100 : null;
               return (
                 <div
                   key={r.name}
-                  className="group relative flex items-center gap-2 py-[3px]"
+                  className="group relative flex shrink-0 items-center gap-2"
+                  style={{ height: ROW_H }}
                 >
                   {/* 左侧一行：项目名 + 本年实际 + 同比（右对齐，紧贴数据条左侧） */}
                   <div className="flex shrink-0 items-baseline" style={{ width: NAME_W + META_W }}>
                     {/* 项目名保持原位（左） */}
-                    <span className="min-w-0 truncate text-[12px] text-zinc-200">{r.name}</span>
+                    <span className="min-w-0 truncate text-zinc-200" style={{ fontSize: FS_NAME }}>{r.name}</span>
                     {/* 数值右对齐、紧贴数据条 */}
                     <span className="ml-auto flex shrink-0 items-baseline gap-1.5 text-right">
-                      <span className="text-[11px] tabular-nums text-zinc-100">{fmtNeg(r.actual)}</span>
-                      <span className={`text-[10px] tabular-nums ${r.yoyRate == null ? "text-zinc-500" : r.yoyRate >= 0 ? "text-emerald-400" : "text-red-400"}`}>
+                      <span className="tabular-nums text-zinc-100" style={{ fontSize: FS_VAL }}>{fmtNeg(r.actual)}</span>
+                      <span className={`tabular-nums ${r.yoyRate == null ? "text-zinc-500" : r.yoyRate >= 0 ? "text-emerald-400" : "text-red-400"}`} style={{ fontSize: FS_SUB }}>
                         {r.yoyRate == null ? "—" : signedPct(r.yoyRate)}
                       </span>
                     </span>
                   </div>
                   {/* 三层数据条 + 条下刻度线（不显示数字） */}
                   <div className="relative flex-1">
-                    <div className="relative h-[20px]">
-                      <span className="absolute top-0 h-[20px] w-px bg-zinc-600/70" style={{ left: `${zeroPct}%` }} />
-                      <div className="absolute top-0 h-[20px] rounded-sm" style={{ ...barStyle(r.target), background: KPI_COLOR }} />
-                      <div className="absolute top-[4px] h-[12px] rounded-sm" style={{ ...barStyle(r.lastYear), background: LASTYEAR_COLOR }} />
-                      <div className="absolute top-[7px] h-[6px] rounded-sm" style={{ ...barStyle(r.actual), background: TARGET_COLOR }} />
+                    <div className="relative" style={{ height: BAR_H }}>
+                      <span className="absolute top-0 h-full w-px bg-zinc-600/70" style={{ left: `${zeroPct}%` }} />
+                      {/* KPI-B：底层基准柱（全高，在本年柱与上年刻度之下） */}
+                      {r.target !== 0 && (
+                        <div
+                          className="absolute top-0 h-full"
+                          style={{
+                            ...barStyle(r.target),
+                            background: kpiGradient(r.target < 0),
+                            borderRadius: r.target >= 0 ? `0 ${BAR_RADIUS} ${BAR_RADIUS} 0` : `${BAR_RADIUS} 0 0 ${BAR_RADIUS}`,
+                          }}
+                        />
+                      )}
+                      {/* 本年：站点蓝渐变圆角柱（外端圆角） */}
+                      <div
+                        className="absolute top-[14%] h-[72%]"
+                        style={{
+                          ...barStyle(r.actual),
+                          background: currentGradient(r.actual < 0),
+                          borderRadius: r.actual >= 0 ? `0 ${BAR_RADIUS} ${BAR_RADIUS} 0` : `${BAR_RADIUS} 0 0 ${BAR_RADIUS}`,
+                        }}
+                      />
+                      {/* 上年同期：白色竖刻度（非柱），略高于本年柱 */}
+                      {r.lastYear !== 0 && (
+                        <span
+                          className="absolute top-[4%] h-[92%] w-[3px] -translate-x-1/2 rounded-full"
+                          style={{ left: `${toPct(r.lastYear)}%`, background: PREV_YEAR_TICK }}
+                        />
+                      )}
                     </div>
                     {/* 刻度线 */}
                     <div className="relative h-[5px]">
@@ -614,7 +720,7 @@ function ProjectTargetChart({ data }: { data: ProjectAccountingPayload }) {
                     </div>
                   </div>
                   {/* KPI-B 右侧达成率 */}
-                  <div className="shrink-0 text-right text-[10px] tabular-nums" style={{ width: RATE_W }}>
+                  <div className="shrink-0 text-right tabular-nums" style={{ width: RATE_W, fontSize: FS_SUB }}>
                     {rate == null ? (
                       <span className="text-zinc-600">—</span>
                     ) : (
@@ -624,7 +730,7 @@ function ProjectTargetChart({ data }: { data: ProjectAccountingPayload }) {
                 </div>
               );
             })}
-          </div>
+          </OgScrollArea>
         </>
       )}
     </div>
@@ -642,31 +748,26 @@ function fmtAxis(v: number): string {
   return `${sign}${Math.round(abs).toLocaleString("zh-CN")}`;
 }
 
-const RATIO_W = 150;
-const AXIS_X = 44;
-
 const RATIO_COL_W = 100;
 const LOLLI_AXIS = 16;
 const LOLLI_MAX = 42;
 
 /** 单列棒棒糖：轴线 + 短横（长度=比率大小）+ 圆点 + 百分比 */
 function Lollipop({ ratio, maxRatio }: { ratio: number | null; maxRatio: number }) {
-  const GREEN = "#22c55e";
-  const RED = "#ef4444";
   const AX = LOLLI_AXIS;
   if (ratio == null) {
-    return <div className="relative h-[22px]"><span className="absolute top-1/2 -translate-y-1/2 text-[10px] text-zinc-600" style={{ left: AX + 4 }}>—</span></div>;
+    return <div className="relative h-full"><span className="absolute top-1/2 -translate-y-1/2 text-[10px] text-zinc-600" style={{ left: AX + 4 }}>—</span></div>;
   }
   const len = maxRatio > 0 ? Math.max(2, Math.min(LOLLI_MAX, (Math.abs(ratio) / maxRatio) * LOLLI_MAX)) : 2;
   const pos = ratio >= 0;
-  const color = pos ? GREEN : RED;
+  const color = deltaColor(ratio);
   return (
-    <div className="relative h-[22px]">
+    <div className="relative h-full">
       {pos ? (
         <>
           <span className="absolute top-1/2 h-px -translate-y-1/2" style={{ left: AX, width: len, background: color }} />
           <span className="absolute top-1/2 h-2 w-2 -translate-y-1/2 rounded-full" style={{ left: AX + len - 4, background: color }} />
-          <span className="absolute top-1/2 -translate-y-1/2 whitespace-nowrap text-[10px] tabular-nums text-zinc-200" style={{ left: AX + len + 6 }}>
+          <span className="absolute top-1/2 -translate-y-1/2 whitespace-nowrap tabular-nums" style={{ left: AX + len + 6, color, fontSize: FS_SUB }}>
             {fmtNeg(ratio)}%
           </span>
         </>
@@ -674,7 +775,7 @@ function Lollipop({ ratio, maxRatio }: { ratio: number | null; maxRatio: number 
         <>
           <span className="absolute top-1/2 h-px -translate-y-1/2" style={{ left: AX - len, width: len, background: color }} />
           <span className="absolute top-1/2 h-2 w-2 -translate-y-1/2 rounded-full" style={{ left: AX - len - 4, background: color }} />
-          <span className="absolute top-1/2 right-0 -translate-y-1/2 whitespace-nowrap text-[10px] tabular-nums text-red-400">
+          <span className="absolute top-1/2 right-0 -translate-y-1/2 whitespace-nowrap tabular-nums" style={{ color, fontSize: FS_SUB }}>
             {fmtNeg(ratio)}%
           </span>
         </>
@@ -684,7 +785,7 @@ function Lollipop({ ratio, maxRatio }: { ratio: number | null; maxRatio: number 
 }
 
 /** 3.6 项目同比增减额：双向条 + 零轴，每行两条（流水 / 利润） */
-function DeltaBar({ data }: { data: ProjectAccountingPayload }) {
+function DeltaBar({ data, embedded = false }: { data: ProjectAccountingPayload; embedded?: boolean }) {
   const ratioMap = new Map(data.projectRatios.labels.map((n, i) => [n, i]));
 
   const rows = data.flowDeltaByProject.labels
@@ -700,39 +801,44 @@ function DeltaBar({ data }: { data: ProjectAccountingPayload }) {
     })
     .sort((a, b) => Math.max(Math.abs(b.flowDelta), Math.abs(b.profitDelta)) - Math.max(Math.abs(a.flowDelta), Math.abs(a.profitDelta)));
 
-  const max = Math.max(...rows.flatMap((r) => [Math.abs(r.flowDelta), Math.abs(r.profitDelta)]), 1);
   // 两列棒棒糖各自的最大比率（决定横线长度归一化）
   const maxChannel = Math.max(...rows.map((r) => Math.abs(r.channelFeeRatio ?? 0)), 1);
   const maxMargin = Math.max(...rows.map((r) => Math.abs(r.profitMargin ?? 0)), 1);
-  const toPct = (v: number) => (Math.abs(v) / max) * 50; // 半幅为 50%
+  /* 零轴按正负极值比例定位（非固定居中）：负向增减额通常远小于正向，若零轴固定在 50%，
+   * 柱区左半幅大面积留白、两列被推远；改为不对称轴，零轴靠左、正向柱铺满，保持列与柱区紧凑 */
+  const allDeltas = rows.flatMap((r) => [r.flowDelta, r.profitDelta]);
+  const posMax = Math.max(...allDeltas.filter((v) => v > 0), 0);
+  const negMax = Math.max(...allDeltas.filter((v) => v < 0).map((v) => -v), 0);
+  const zeroFrac = posMax + negMax > 0 ? Math.min(0.5, Math.max(0.06, negMax / (posMax + negMax))) : 0.5;
+  const unit = Math.min(negMax > 0 ? zeroFrac / negMax : Infinity, posMax > 0 ? (1 - zeroFrac) / posMax : Infinity);
+  const toPct = (v: number) => (Number.isFinite(unit) ? Math.abs(v) * unit * 100 : 0); // 占柱区宽度的百分比
+  const zeroPct = zeroFrac * 100;
 
-  // 颜色区分指标（流水=蓝、利润=琥珀）；左右区分正负
-  const FLOW_COLOR = "#589fe7";
-  const PROFIT_COLOR = "#f59e0b";
-
-  const Bar2 = ({ v, top, color }: { v: number; top: number; color: string }) => {
+  // 颜色按正负统一：增（≥0）= 站点蓝，减（<0）= 亏损橙；流水 / 利润以上下两条区分
+  const Bar2 = ({ v, top }: { v: number; top: string }) => {
     const w = toPct(v);
     const isPos = v >= 0;
     return (
       <div
-        className="absolute h-[7px] rounded-sm"
+        className="absolute h-[34%] rounded-[3px]"
         style={{
           top,
           width: `${w}%`,
-          background: color,
-          left: isPos ? "50%" : `${50 - w}%`,
+          background: deltaColor(v),
+          left: isPos ? `${zeroPct}%` : `${zeroPct - w}%`,
         }}
       />
     );
   };
 
   return (
-    <div className="flex h-[410px] flex-col rounded-xl border border-sky-900/40 bg-gradient-to-br from-[#0a1421] to-[#0d1b2c] p-4">
-      <div className="mb-1 flex shrink-0 flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-bold text-cyan-300">项目同比增减额</h3>
+    <div className={embedded ? EMBEDDED_PANEL : `flex h-full min-h-0 flex-col ${BUSINESS_PANEL.cardPad}`}>
+      <div className={`mb-1 flex shrink-0 flex-wrap items-center gap-2 ${embedded ? "justify-end" : "justify-between"}`}>
+        {!embedded && <h3 className="text-sm font-medium text-zinc-300">项目同比增减额</h3>}
         <div className="flex items-center gap-3 text-[10px] text-zinc-400">
-          <span className="flex items-center gap-1"><i className="inline-block h-2 w-4 rounded-sm" style={{ background: FLOW_COLOR }} />流水增减</span>
-          <span className="flex items-center gap-1"><i className="inline-block h-2 w-4 rounded-sm" style={{ background: PROFIT_COLOR }} />利润增减</span>
+          <span className="flex items-center gap-1"><i className="inline-block h-2 w-4 rounded-sm" style={{ background: DELTA_UP_COLOR }} />增</span>
+          <span className="flex items-center gap-1"><i className="inline-block h-2 w-4 rounded-sm" style={{ background: DELTA_DOWN_COLOR }} />减</span>
+          <span className="text-zinc-500">上条流水 · 下条利润</span>
         </div>
       </div>
 
@@ -745,81 +851,59 @@ function DeltaBar({ data }: { data: ProjectAccountingPayload }) {
             <div style={{ width: NAME_W }} className="shrink-0" />
             <div className="shrink-0 text-center" style={{ width: RATIO_COL_W }}>渠道费比例</div>
             <div className="shrink-0 text-center" style={{ width: RATIO_COL_W }}>利润率</div>
-            <div className="flex-1 text-center">流水 / 利润增减额</div>
-            <div style={{ width: 64 }} className="shrink-0" />
+            <div className="ml-1 flex-1 text-center">流水 / 利润增减额</div>
+            <div style={{ width: 72 }} className="shrink-0" />
           </div>
 
-          <div className={`min-h-0 flex-1 ${LIST_SCROLL}`}>
+          <OgScrollArea
+            className={LIST_SCROLL_SHELL}
+            contentClassName={LIST_SCROLL_CONTENT}
+            overflow="y"
+          >
             {rows.map((r) => (
-              <div key={r.name} className="flex items-center gap-2 py-[3px]">
-                <div className="shrink-0 truncate text-[12px] text-zinc-200" style={{ width: NAME_W }}>
+              <div key={r.name} className="flex shrink-0 items-center gap-2" style={{ height: ROW_H }}>
+                <div className="shrink-0 truncate text-zinc-200" style={{ width: NAME_W, fontSize: FS_NAME }}>
                   {r.name}
                 </div>
 
                 {/* 第 1 列：渠道费比例 */}
-                <div className="relative shrink-0" style={{ width: RATIO_COL_W }}>
+                <div className="relative shrink-0" style={{ width: RATIO_COL_W, height: BAR_H }}>
                   <div className="absolute inset-y-0 w-px bg-zinc-600/70" style={{ left: LOLLI_AXIS }} />
                   <Lollipop ratio={r.channelFeeRatio} maxRatio={maxChannel} />
                 </div>
 
                 {/* 第 2 列：利润率 */}
-                <div className="relative shrink-0" style={{ width: RATIO_COL_W }}>
+                <div className="relative shrink-0" style={{ width: RATIO_COL_W, height: BAR_H }}>
                   <div className="absolute inset-y-0 w-px bg-zinc-600/70" style={{ left: LOLLI_AXIS }} />
                   <Lollipop ratio={r.profitMargin} maxRatio={maxMargin} />
                 </div>
 
                 {/* 第 3 列：增减额双向条 */}
-                <div className="relative h-[22px] flex-1">
-                  <div className="absolute inset-y-0 left-1/2 w-px bg-zinc-600/80" />
-                  <Bar2 v={r.flowDelta} top={2} color={FLOW_COLOR} />
-                  <Bar2 v={r.profitDelta} top={12} color={PROFIT_COLOR} />
+                <div className="relative ml-1 flex-1" style={{ height: BAR_H }}>
+                  <div className="absolute inset-y-0 w-px bg-zinc-600/80" style={{ left: `${zeroPct}%` }} />
+                  <Bar2 v={r.flowDelta} top="12%" />
+                  <Bar2 v={r.profitDelta} top="54%" />
                 </div>
 
-                <div className="shrink-0 text-right text-[10px] leading-tight tabular-nums" style={{ width: 64 }}>
-                  <p className={r.flowDelta >= 0 ? "text-emerald-400" : "text-red-400"}>
+                <div className="shrink-0 text-right leading-snug tabular-nums" style={{ width: 72, fontSize: FS_VAL }}>
+                  <p style={{ color: deltaColor(r.flowDelta) }}>
                     {signed(r.flowDelta)}
                   </p>
-                  <p className={r.profitDelta >= 0 ? "text-emerald-400" : "text-red-400"}>
+                  <p style={{ color: deltaColor(r.profitDelta) }}>
                     {signed(r.profitDelta)}
                   </p>
                 </div>
               </div>
             ))}
-          </div>
+          </OgScrollArea>
         </>
       )}
     </div>
   );
 }
 
-function MonthlyTrendChart({ data }: { data: ProjectAccountingPayload }) {
-  const series = data.monthlyTrend.series.slice(0, 8);
-  const chartData = data.monthlyTrend.labels.map((label, i) => {
-    const row: Record<string, number | string> = { name: label };
-    series.forEach((s) => {
-      row[s.name] = s.data[i] ?? 0;
-    });
-    return row;
-  });
-  return (
-    <ChartPanel title="项目月度流水趋势" height="h-[380px]">
-      <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-          <XAxis dataKey="name" tick={{ fill: "#a1a1aa", fontSize: 11 }} />
-          <YAxis tick={{ fill: "#a1a1aa", fontSize: 11 }} tickFormatter={(v: number) => formatDecimal1(v)} />
-          <Tooltip formatter={(v: number) => formatDecimal1(v)} />
-          <Legend />
-          {series.map((s, i) => (
-            <Line key={s.name} type="monotone" dataKey={s.name} stroke={categoryColor(i % 2 === 0 ? "端游" : "手游")} dot={false} strokeWidth={1.5} />
-          ))}
-        </LineChart>
-      </ResponsiveContainer>
-    </ChartPanel>
-  );
-}
-
 /** 3.4 项目利润：与 3.3 同版式，三层条（底→顶：上年全年 / 上年同期 / 本年实际） */
-function ProfitTargetChart({ data }: { data: ProjectAccountingPayload }) {
+function ProfitTargetChart({ data, embedded = false }: { data: ProjectAccountingPayload; embedded?: boolean }) {
   const rows = data.profitAchievement.labels
     .map((name, i) => {
       const actual = data.profitAchievement.actual[i] ?? 0;
@@ -854,13 +938,13 @@ function ProfitTargetChart({ data }: { data: ProjectAccountingPayload }) {
   };
 
   return (
-    <div className="flex h-[410px] flex-col rounded-xl border border-sky-900/40 bg-gradient-to-br from-[#0a1421] to-[#0d1b2c] p-4">
-      <div className="mb-1 flex shrink-0 flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-bold text-cyan-300">项目利润</h3>
+    <div className={embedded ? EMBEDDED_PANEL : `flex h-full min-h-0 flex-col ${BUSINESS_PANEL.cardPad}`}>
+      <div className={`mb-1 flex shrink-0 flex-wrap items-center gap-2 ${embedded ? "justify-end" : "justify-between"}`}>
+        {!embedded && <h3 className="text-sm font-medium text-zinc-300">项目利润</h3>}
         <div className="flex items-center gap-3 text-[10px] text-zinc-400">
-          <span className="flex items-center gap-1"><i className="inline-block h-2 w-4 rounded-sm" style={{ background: KPI_COLOR }} />上年全年</span>
-          <span className="flex items-center gap-1"><i className="inline-block h-2 w-4 rounded-sm" style={{ background: LASTYEAR_COLOR }} />上年同期</span>
-          <span className="flex items-center gap-1"><i className="inline-block h-2 w-4 rounded-sm" style={{ background: TARGET_COLOR }} />本年实际</span>
+          <span className="flex items-center gap-1"><i className="inline-block h-2 w-4 rounded-sm" style={{ background: barGradient(KPI_COLOR, false) }} />上年全年</span>
+          <span className="flex items-center gap-1"><i className="inline-block h-2 w-4 rounded-sm" style={{ background: currentGradient(false) }} />本年实际</span>
+          <span className="flex items-center gap-1"><i className="inline-block h-3 w-[2px] rounded-full" style={{ background: PREV_YEAR_TICK }} />上年同期</span>
         </div>
       </div>
 
@@ -881,29 +965,57 @@ function ProfitTargetChart({ data }: { data: ProjectAccountingPayload }) {
             <div style={{ width: RATE_W }} className="shrink-0" />
           </div>
 
-          <div className={`min-h-0 flex-1 ${LIST_SCROLL}`}>
+          <OgScrollArea
+            className={LIST_SCROLL_SHELL}
+            contentClassName={LIST_SCROLL_CONTENT}
+            overflow="y"
+          >
             {rows.map((r) => {
               const actualPct = toPct(r.actual);
               return (
-                <div key={r.name} className="group relative flex items-center gap-2 py-[3px]">
+                <div key={r.name} className="group relative flex shrink-0 items-center gap-2" style={{ height: ROW_H }}>
                   {/* 左侧一行：项目名 + 本年利润 + 同比（右对齐，紧贴数据条左侧） */}
                   <div className="flex shrink-0 items-baseline" style={{ width: NAME_W + META_W }}>
                     {/* 项目名保持原位（左） */}
-                    <span className="min-w-0 truncate text-[12px] text-zinc-200">{r.name}</span>
+                    <span className="min-w-0 truncate text-zinc-200" style={{ fontSize: FS_NAME }}>{r.name}</span>
                     {/* 数值右对齐、紧贴数据条 */}
                     <span className="ml-auto flex shrink-0 items-baseline gap-1.5 text-right">
-                      <span className="text-[11px] tabular-nums text-zinc-100">{fmtNeg(r.actual)}</span>
-                      <span className={`text-[10px] tabular-nums ${r.yoyRate == null ? "text-zinc-500" : r.yoyRate >= 0 ? "text-emerald-400" : "text-red-400"}`}>
+                      <span className="tabular-nums text-zinc-100" style={{ fontSize: FS_VAL }}>{fmtNeg(r.actual)}</span>
+                      <span className={`tabular-nums ${r.yoyRate == null ? "text-zinc-500" : r.yoyRate >= 0 ? "text-emerald-400" : "text-red-400"}`} style={{ fontSize: FS_SUB }}>
                         {r.yoyRate == null ? "—" : signedPct(r.yoyRate)}
                       </span>
                     </span>
                   </div>
                   <div className="relative flex-1">
-                    <div className="relative h-[20px]">
-                      <span className="absolute top-0 h-[20px] w-px bg-zinc-600/70" style={{ left: `${zeroPct}%` }} />
-                      <div className="absolute top-0 h-[20px] rounded-sm" style={{ ...barStyle(r.lastFull), background: KPI_COLOR }} />
-                      <div className="absolute top-[4px] h-[12px] rounded-sm" style={{ ...barStyle(r.lastPeriod), background: LASTYEAR_COLOR }} />
-                      <div className="absolute top-[7px] h-[6px] rounded-sm" style={{ ...barStyle(r.actual), background: TARGET_COLOR }} />
+                    <div className="relative" style={{ height: BAR_H }}>
+                      <span className="absolute top-0 h-full w-px bg-zinc-600/70" style={{ left: `${zeroPct}%` }} />
+                      {/* 上年全年：底层全高紫渐变圆角柱（同项目流水图 KPI-B） */}
+                      {r.lastFull !== 0 && (
+                        <div
+                          className="absolute top-0 h-full"
+                          style={{
+                            ...barStyle(r.lastFull),
+                            background: barGradient(KPI_COLOR, r.lastFull < 0),
+                            borderRadius: r.lastFull >= 0 ? `0 ${BAR_RADIUS} ${BAR_RADIUS} 0` : `${BAR_RADIUS} 0 0 ${BAR_RADIUS}`,
+                          }}
+                        />
+                      )}
+                      {/* 本年实际：站点蓝渐变圆角柱（同项目流水图本年柱的高度/位置） */}
+                      <div
+                        className="absolute top-[14%] h-[72%]"
+                        style={{
+                          ...barStyle(r.actual),
+                          background: currentGradient(r.actual < 0),
+                          borderRadius: r.actual >= 0 ? `0 ${BAR_RADIUS} ${BAR_RADIUS} 0` : `${BAR_RADIUS} 0 0 ${BAR_RADIUS}`,
+                        }}
+                      />
+                      {/* 上年同期：白色竖刻度（非柱），同项目流水图的上年刻度 */}
+                      {r.lastPeriod !== 0 && (
+                        <span
+                          className="absolute top-[4%] h-[92%] w-[3px] -translate-x-1/2 rounded-full"
+                          style={{ left: `${toPct(r.lastPeriod)}%`, background: PREV_YEAR_TICK }}
+                        />
+                      )}
                     </div>
                     <div className="relative h-[5px]">
                       {axisValues.map((t) => (
@@ -926,13 +1038,13 @@ function ProfitTargetChart({ data }: { data: ProjectAccountingPayload }) {
                       <p>上年全年 {fmtNeg(r.lastFull)}</p>
                     </div>
                   </div>
-                  <div className="shrink-0 text-right text-[10px] tabular-nums" style={{ width: RATE_W }}>
+                  <div className="shrink-0 text-right tabular-nums" style={{ width: RATE_W, fontSize: FS_SUB }}>
                     <span className="text-zinc-400">{fmtNeg(r.lastPeriod)}</span>
                   </div>
                 </div>
               );
             })}
-          </div>
+          </OgScrollArea>
         </>
       )}
     </div>
@@ -950,26 +1062,33 @@ export function ProjectAccountingModule({
   if (!data) return <p className="text-sm text-zinc-500">暂无数据。</p>;
 
   return (
-    <div className="flex min-h-[calc(100vh-200px)] w-full items-center">
-      <div className="w-full space-y-6">
-        {/* 三列布局：
-            左列 3.3 / 3.4 ｜ 中列 3.1 / 3.2 ｜ 右列 3.6 / 3.7 */}
-        <div className="mt-6 grid gap-4 lg:grid-cols-3">
-          <div className="space-y-4">
-            <ProjectTargetChart data={data} />
-            <ProfitTargetChart data={data} />
-          </div>
-          <div className="flex h-full flex-col items-center justify-center gap-4">
-            <div className="mx-auto w-full max-w-[320px]">
-              <OverseasRatioCard data={data} />
-            </div>
-            <CardRow data={data} />
-          </div>
-          <div className="space-y-4">
-            <DeltaBar data={data} />
-            <FlowProfitScatter data={data} onSelectProject={onSelectProject} />
-          </div>
+    /* 高度由外层 pageShell 锁；与总览同顶/底/左右 inset，无额外 mt。
+     * 左列（原左列宽）：全项目卡 → 海外流水占比横向柱状图 → 流水-利润分布；右侧：三轮播（项目流水/项目利润/项目同比增减额） */
+    <div className="flex h-full min-h-0 w-full min-w-0 gap-[var(--og-overview-gap-y)]">
+      <div className="flex h-full min-h-0 min-w-[min(100%,22rem)] flex-[36_1_0%] flex-col gap-[var(--og-overview-gap-y)]">
+        {/* 海外卡按内容高度（shrink-0）；剩余高度按固定比例分给总体卡 : 散点卡 = 364 : 228
+          * （1600×900 基线观感），basis 为 0 且均 min-h-0，二者比例不随视口/字号 token 变化；
+          * 总体卡内容用容器查询单位（cqh）随卡高缩放，不再以内容高度撑住下限而挤扁散点图 */}
+        <div className="flex min-h-0 min-w-0 flex-[364_1_0%] flex-col">
+          <CardRow data={data} />
         </div>
+        <div className="min-w-0 shrink-0">
+          <OverseasRatioCard data={data} />
+        </div>
+        <div className="min-h-0 min-w-0 flex-[228_1_0%]">
+          <FlowProfitScatter data={data} onSelectProject={onSelectProject} />
+        </div>
+      </div>
+      <div className="flex h-full min-h-0 min-w-0 flex-[64_1_0%] flex-col">
+        <TabCarouselPanel
+          ariaLabel="项目总览图表切换"
+          scroll={false}
+          tabs={[
+            { key: "flow", label: "项目流水", content: <ProjectTargetChart data={data} embedded /> },
+            { key: "profit", label: "项目利润", content: <ProfitTargetChart data={data} embedded /> },
+            { key: "delta", label: "项目同比增减额", content: <DeltaBar data={data} embedded /> },
+          ]}
+        />
       </div>
     </div>
   );

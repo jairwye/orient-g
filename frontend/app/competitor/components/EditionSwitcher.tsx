@@ -74,7 +74,7 @@ function EditionMenuPanel({
       aria-label="选择财报期次"
       className={
         "absolute left-0 top-full z-40 w-max min-w-[max(100%,11rem)] max-w-[16rem] " +
-        "overflow-hidden rounded-md border border-zinc-800 bg-zinc-900 py-1 " +
+        "overflow-hidden rounded-[length:var(--og-radius-control)] border border-zinc-800 bg-zinc-900 py-1 " +
         "shadow-xl shadow-black/40"
       }
     >

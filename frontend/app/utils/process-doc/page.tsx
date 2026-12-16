@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import mermaid from "mermaid";
+import { OG_FLUID_SPACE } from "../../lib/fluid_type";
 
 type ProcessTypeRule = {
   id: string;
@@ -281,7 +282,7 @@ export default function ProcessDocPage() {
   };
 
   return (
-    <div className="p-6 md:p-8">
+    <div className={OG_FLUID_SPACE.mainPad}>
       <div className="mb-4">
         <Link
           href="/utils"

@@ -29,6 +29,7 @@ import { TopicAnalysisBoard } from "../components/TopicAnalysisBoard";
 import { BUSINESS_CHART_COLORS } from "../../lib/business_chart_colors";
 import {
   CHART_CARTESIAN_GRID,
+  CHART_REF_LABEL,
   CHART_X_AXIS,
   CHART_Y_AXIS,
   colorForCompany,
@@ -594,7 +595,7 @@ export function Sec06Balance({ snapshot }: SectionProps) {
                         <XAxis type="number" {...CHART_X_AXIS} unit="%" tick={{ fontSize: 10 }} />
                         <YAxis type="category" dataKey="name" {...CHART_Y_AXIS} width={80} interval={0} tick={{ fontSize: 10 }} />
                         {roeMedian != null && (
-                          <ReferenceLine x={roeMedian} stroke="#2563eb" strokeDasharray="4 4" label={{ value: CL.medianLabel, fill: "#71717a", fontSize: 10 }} />
+                          <ReferenceLine x={roeMedian} stroke="#2563eb" strokeDasharray="4 4" label={{ value: CL.medianLabel, fill: CHART_REF_LABEL, fontSize: 10 }} />
                         )}
                         <ReferenceLine x={0} stroke="#52525b" />
                         <Tooltip

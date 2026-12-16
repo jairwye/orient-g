@@ -7,9 +7,12 @@
 export const COMPOSER_TEXTAREA_MAX_PX = 320;
 export const COMPOSER_TEXTAREA_MIN_PX = 52;
 
-/** Kimi 式输入卡外壳（居中空态与贴底共用） */
+/**
+ * Kimi 式输入卡外壳（居中空态与贴底共用）。
+ * 深色：写死的 shadow/ring 保持不变；浅色：由 theme.css `html.light .og-composer-shell` 改走 --og-panel-shadow。
+ */
 export const COMPOSER_SHELL_CLASS =
-  "w-full rounded-2xl border border-zinc-700/70 bg-zinc-900/50 shadow-[0_12px_40px_rgba(0,0,0,0.42)] ring-1 ring-zinc-800/60 backdrop-blur-sm";
+  "og-composer-shell w-full rounded-2xl border border-zinc-700/70 bg-zinc-900/50 shadow-[0_12px_40px_rgba(0,0,0,0.42)] ring-1 ring-zinc-800/60 backdrop-blur-sm";
 
 /** 输入框：无独立边框，由外壳承担；随内容增高，封顶后内部滚动（见 adjustComposerTextareaHeight） */
 export const COMPOSER_TEXTAREA_CLASS =
