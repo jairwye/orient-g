@@ -181,7 +181,12 @@ def test_upload_valid_workbook_then_overview_reads_it(env):
 
     ov = client.get("/api/business-analysis/overview", headers=_headers("ba_viewer")).json()
     flow_card = next(c for c in ov["cards"] if c["key"] == "flow")
+    profit_card = next(c for c in ov["cards"] if c["key"] == "profit")
+    funds_card = next(c for c in ov["cards"] if c["key"] == "funds")
     assert flow_card["value"] == pytest.approx(round(50.0 * 6 / 10000, 2))
+    assert flow_card["title"] == "流水 (本年累计)"
+    assert profit_card["title"] == "利润 (本年累计)"
+    assert funds_card["title"] == "资金 (当前余额)"
 
 
 # ---------------------------------------------------------------------------

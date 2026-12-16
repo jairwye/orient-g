@@ -67,7 +67,7 @@ import { OG_FLUID_LAYOUT, OG_FLUID_SPACE } from "@/app/lib/fluid_type";
 
 ## 已知限制
 
-- Windows **150%** 缩放下逻辑视口变矮（如 2560×1440 @150% ≈ 1707×960）：KPI 主数 +「万元」在极窄/极矮列可能仍有轻微裁切；以 clamp + `@container` cqw + `overflow-hidden` 缓解，**禁止**为此自动出滚动条或改结构。
+- Windows **150%** 缩放下逻辑视口变矮（如 2560×1440 @150% ≈ 1707×960）：总览与项目明细左栏主数用 FitText `fill` 按格宽高取最大完整字号（下限 9px），「万元」固定槽宽、不回挤数字；到下限仍可能轻微裁切，以 `overflow-hidden` 收口。**禁止**为此自动出滚动条或改结构。
 - `+ 8px` chrome 微调用于避免外层出现一条多余滚动条；改 pad / 轨高后需四 tab 抽查边距。
 
 ## 参考实现

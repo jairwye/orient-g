@@ -534,9 +534,9 @@ def build_overview(src: dict) -> dict:
     profit_yoy_rate = round(profit_yoy / profit_last_year * 100, 1) if profit_last_year else None
 
     cards = [
-        {"key": "flow", "title": "流水", "value": flow_total, "lastYear": flow_last_year, "yoy": flow_yoy, "yoyRate": flow_yoy_rate, "kpi": kpi_total, "kpiRate": kpi_rate},
-        {"key": "profit", "title": "利润", "value": profit_total, "lastYear": profit_last_year, "yoy": profit_yoy, "yoyRate": profit_yoy_rate},
-        {"key": "funds", "title": "资金", "value": funds_total, "asOf": funds.get("latest", ""), "overseas": funds_overseas, "overseasRatio": overseas_ratio, "financing": funds_financing, "financingRatio": financing_ratio},
+        {"key": "flow", "title": "流水 (本年累计)", "value": flow_total, "lastYear": flow_last_year, "yoy": flow_yoy, "yoyRate": flow_yoy_rate, "kpi": kpi_total, "kpiRate": kpi_rate},
+        {"key": "profit", "title": "利润 (本年累计)", "value": profit_total, "lastYear": profit_last_year, "yoy": profit_yoy, "yoyRate": profit_yoy_rate},
+        {"key": "funds", "title": "资金 (当前余额)", "value": funds_total, "asOf": funds.get("latest", ""), "overseas": funds_overseas, "overseasRatio": overseas_ratio, "financing": funds_financing, "financingRatio": financing_ratio},
     ]
 
     # 三个月度同比图（元 → 万元）

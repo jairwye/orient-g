@@ -202,7 +202,7 @@
 
 | 方法 | 路径 | 鉴权 | 说明 |
 |------|------|------|------|
-| GET | `/api/business-analysis/overview` | `_require_view_business_dashboard` | 模块 1：`period`、`cards[flow/profit/funds]`、`monthlyFlow`/`monthlyProfit`/`monthlyOperatingCashflow`（12 个月，本年报告月之后为 `null`） |
+| GET | `/api/business-analysis/overview` | `_require_view_business_dashboard` | 模块 1：`period`、`cards[flow/profit/funds]`（`title`：`流水 (本年累计)` / `利润 (本年累计)` / `资金 (当前余额)`）、`monthlyFlow`/`monthlyProfit`/`monthlyOperatingCashflow`（12 个月，本年报告月之后为 `null`） |
 | GET | `/api/business-analysis/profit-drivers` | 同上 | 模块 2：`waterfall.items[]`（流水→渠道费→收入→成本费用→净利润）、`treemap`（层级取自 `利润构成` sheet 行顺序 + `项目列表` 归属 + `项目核算` 利润） |
 | GET | `/api/business-analysis/project-accounting` | 同上 | 模块 3：`cards`（端游/手游/全项目）、`overseasRatio`、`projects[]`、`flowAchievement`、`profitAchievement`、`projectRatios`、`flowDeltaByProject`、`profitDeltaByProject`、`incomeDeltaByProject`（收入变动额，同期）、`period{currentYear,previousYear}`、`flowProfitScatter` 等；`projects[]` 含 `income/incomeLastYear/incomeYoy`。前端「同比增减额」第一列口径见 `frontend/app/lib/business_yoy_basis.ts`（`FLOW_YOY_START_YEAR=2027`） |
 | GET | `/api/business-analysis/project-detail?project=` | 同上；`project` 必填，1–200 字符 | 模块 4：`accounting.rows`（科目树，12 个月）、`fixedVariable.rows`、`comparison.rows`（本年累计/当月/上月对比）、`costComparison` |

@@ -35,7 +35,7 @@ import { averageOfValidMonths } from "../../lib/business_avg";
 import { metricTrendDomain } from "../../lib/business_chart_math";
 import { OG_FLUID_TEXT } from "../../lib/fluid_type";
 import { OgScrollArea } from "../OgCustomScrollbar";
-import { FitText } from "./FitText";
+import { FIT_TEXT_HERO_MAX_PX, FIT_TEXT_MIN_PX, FitText } from "./FitText";
 import { TabCarouselPanel } from "./TabCarouselPanel";
 import { useProjectAccounting, useProjectDetail } from "./useBusinessAnalysis";
 import type { ComparisonRow, MonthRow, ProjectDetailPayload } from "./types";
@@ -922,6 +922,78 @@ function MetricYoyArrow({ tone }: { tone: "pos" | "neg" }) {
 }
 
 /**
+ * 主数行单位：贴主数区右缘；字号随左侧 FitText（data-fit-px）×0.3。
+ * 槽宽固定，避免单位变宽回挤 FitText（对齐经营总览 LeftBandHero）。
+ * 4.5rem 盖住上限 80px ×0.3 的「万元」，nowrap 防止换行回挤行高。
+ */
+function MetricBandUnit({ fitPx }: { fitPx: number | null }) {
+  const fontSize =
+    fitPx != null && Number.isFinite(fitPx)
+      ? `max(0.6875rem, ${fitPx * 0.3}px)`
+      : "max(0.6875rem, 0.3em)";
+  return (
+    <span
+      className="inline-flex w-[4.5rem] shrink-0 items-end justify-end self-end whitespace-nowrap pl-[var(--og-space-2)] text-right font-medium leading-none text-zinc-500"
+      style={{ fontSize }}
+    >
+      万元
+    </span>
+  );
+}
+
+/** 左栏主数：FitText fill 左齐 | 「万元」固定槽右齐 */
+function MetricBandHero({ value }: { value: number }) {
+  const text = fmtAmount(value);
+  const rowRef = useRef<HTMLDivElement | null>(null);
+  const [fitPx, setFitPx] = useState<number | null>(null);
+
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+    if (!row) return;
+    const sync = () => {
+      const fitEl = row.querySelector<HTMLElement>("[data-fit-text]");
+      const raw = fitEl?.getAttribute("data-fit-px");
+      const next = raw != null ? parseFloat(raw) : NaN;
+      setFitPx((prev) => {
+        if (!Number.isFinite(next)) return null;
+        if (prev != null && Math.abs(prev - next) < 0.2) return prev;
+        return next;
+      });
+    };
+    sync();
+    const fitEl = row.querySelector("[data-fit-text]");
+    const mo = fitEl != null ? new MutationObserver(sync) : null;
+    if (fitEl && mo) mo.observe(fitEl, { attributes: true, attributeFilter: ["data-fit-px"] });
+    const ro = new ResizeObserver(sync);
+    ro.observe(row);
+    return () => {
+      mo?.disconnect();
+      ro.disconnect();
+    };
+  }, [text]);
+
+  return (
+    <div
+      ref={rowRef}
+      className="flex min-h-0 min-w-0 w-full max-w-full flex-1 items-end justify-between overflow-hidden"
+    >
+      <FitText
+        mode="fill"
+        watch={text}
+        align="left"
+        vAlign="bottom"
+        minPx={FIT_TEXT_MIN_PX}
+        maxPx={FIT_TEXT_HERO_MAX_PX}
+        className="h-full min-w-0 flex-1 font-bold leading-none tracking-tight text-zinc-50"
+      >
+        <span className="tabular-nums">{text}</span>
+      </FitText>
+      <MetricBandUnit fitPx={fitPx} />
+    </div>
+  );
+}
+
+/**
  * 左栏单指标：数据在上（LeftBand 层级：hero 主数 + 副指标/涨跌），扁趋势图贴底。
  * 多卡外层合成一块；卡间不画横隔线（趋势图自身起隔断），数据与图之间无隔线。
  */
@@ -952,27 +1024,12 @@ function MetricBand({
       <p className={`shrink-0 truncate ${OG_FLUID_TEXT.body} font-medium tracking-wide text-zinc-400`}>
         {title}
       </p>
-      {/* 主数据区（hero + 副指标）：grow 占满标题与趋势容器之间的剩余空间，内容在其内垂直居中（justify-center）；shrink-0 保内容不被裁 */}
-      <div className="mt-[var(--og-space-1)] flex min-h-0 min-w-0 shrink-0 grow basis-auto flex-col justify-center overflow-hidden">
-        {/* 数字 flex-1 可缩；「万元」shrink-0 行末右齐（对齐 LeftBandHero） */}
-        <div className="flex min-w-0 w-full items-baseline overflow-hidden">
-          <p
-            className={
-              "flex min-w-0 w-full items-baseline font-bold leading-none tracking-tight text-zinc-50 " +
-              "text-[length:clamp(1.15rem,min(var(--og-text-hero-flow),14cqw),2.25rem)]"
-            }
-          >
-            <span className="min-w-0 flex-1 truncate tabular-nums">{fmtAmount(total)}</span>
-            <span
-              className={`shrink-0 pl-[var(--og-space-2)] ${OG_FLUID_TEXT.caption} font-medium leading-none text-zinc-500`}
-            >
-              万元
-            </span>
-          </p>
-        </div>
+      {/* 主数据区：flex-1 吃满标题与趋势之间；hero 行 flex-1 供 FitText fill；副指标 shrink-0 */}
+      <div className="mt-[var(--og-space-1)] flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <MetricBandHero value={total} />
         {/* 副指标：上年同期 | 增减 | 同比（字号/色对齐 LeftBandMetricCell）。
-         * 数值走 FitText：先按卡宽 cqw 比例取基准字号，仍放不下再按内容宽度等比缩小，不截断 */}
-        <div className="mt-[var(--og-space-2)] grid min-w-0 grid-cols-3 gap-x-[var(--og-space-2)]">
+         * 数值走 FitText shrink：先按卡宽 cqw 比例取基准字号，仍放不下再按内容宽度等比缩小，不截断 */}
+        <div className="mt-[var(--og-space-2)] grid min-w-0 shrink-0 grid-cols-3 gap-x-[var(--og-space-2)]">
           <div className="min-w-0 text-left">
             <p className={`truncate ${OG_FLUID_TEXT.caption} font-medium tracking-wide text-zinc-500`}>
               上年同期
