@@ -5,6 +5,7 @@ import { TrendingDown, TrendingUp } from "lucide-react";
 import { Cell, Pie, PieChart, ResponsiveContainer } from "recharts";
 import { BUSINESS_CHART_COLORS, BUSINESS_TREND_COLORS, CHART_CHROME } from "../../lib/business_chart_colors";
 import { OG_FLUID_TEXT } from "../../lib/fluid_type";
+import { FIT_TEXT_HERO_MAX_PX, FIT_TEXT_MIN_PX, FitText } from "./FitText";
 import type { KpiCardItem } from "./types";
 
 /** 资金刻度柱固定高（原 0.7rem ×2） */
@@ -175,11 +176,21 @@ function KpiTitle({ title }: { title: string }) {
   );
 }
 
-/** 主数行单位：shrink-0，永不被数字挤掉；与副行共用右内边距避开 border-l */
-function MainValueUnit() {
+/**
+ * 主数行单位：贴主数区右缘；字号随左侧 FitText（data-fit-px）×0.3，
+ * max(0.6875rem, …) 保证极小主数时仍可读。
+ * 槽宽固定（不随字号变），避免单位变宽回挤 FitText 可用宽导致振荡。
+ * 4.5rem 盖住上限 80px ×0.3 的「万元」（两字约 48px + 左内边距），nowrap 防止换行把行高顶回去。
+ */
+function MainValueUnit({ fitPx }: { fitPx: number | null }) {
+  const fontSize =
+    fitPx != null && Number.isFinite(fitPx)
+      ? `max(0.6875rem, ${fitPx * 0.3}px)`
+      : "max(0.6875rem, 0.3em)";
   return (
     <span
-      className={`shrink-0 pl-[var(--og-space-2)] ${OG_FLUID_TEXT.body} font-medium leading-none text-zinc-500`}
+      className="inline-flex w-[4.5rem] shrink-0 items-end justify-end self-end whitespace-nowrap pl-[var(--og-space-2)] text-right font-medium leading-none text-zinc-500"
+      style={{ fontSize }}
     >
       万元
     </span>
@@ -187,39 +198,67 @@ function MainValueUnit() {
 }
 
 /**
- * 左栏主数：标签 + 数字|万元同一弹性行。
- * 字号 = min(流体 heroFlow, 列宽 cqw)，窄列/150% 逻辑视口优先缩字而非 overflow 裁切。
- * 数字 flex-1 min-w-0 可略缩；「万元」shrink-0 始终完整可读。
+ * 左栏主数：左数字（FitText fill 左齐）| 右「万元」（右缘）；口径说明已并入卡标题。
+ * FitText 只包数字；单位固定槽宽从可用宽扣掉，长数字不被单位挤裁；三卡共用。
  */
-function LeftBandHero({ value, label = "本年累计" }: { value: number; label?: string }) {
+function LeftBandHero({ value }: { value: number }) {
+  const text = fmtNum(value);
+  const rowRef = useRef<HTMLDivElement | null>(null);
+  const [fitPx, setFitPx] = useState<number | null>(null);
+
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+    if (!row) return;
+    const sync = () => {
+      const fitEl = row.querySelector<HTMLElement>("[data-fit-text]");
+      const raw = fitEl?.getAttribute("data-fit-px");
+      const next = raw != null ? parseFloat(raw) : NaN;
+      setFitPx((prev) => {
+        if (!Number.isFinite(next)) return null;
+        if (prev != null && Math.abs(prev - next) < 0.2) return prev;
+        return next;
+      });
+    };
+    sync();
+    const fitEl = row.querySelector("[data-fit-text]");
+    const mo = fitEl != null ? new MutationObserver(sync) : null;
+    if (fitEl && mo) mo.observe(fitEl, { attributes: true, attributeFilter: ["data-fit-px"] });
+    const ro = new ResizeObserver(sync);
+    ro.observe(row);
+    return () => {
+      mo?.disconnect();
+      ro.disconnect();
+    };
+  }, [text]);
+
   return (
     /*
      * 禁止 overflow-x-hidden + overflow-y-visible：按 CSS 规范后者会算成 auto，
-     * 矮视口下左栏会冒原生滚动条。装不下时 overflow-hidden 裁切，靠 clamp 缩字。
+     * 矮视口下左栏会冒原生滚动条。装不下时由 FitText 缩字，勿靠 truncate。
      */
     <div className="flex min-h-0 min-w-0 flex-1 flex-col items-start justify-center overflow-hidden text-left">
-      <p className={`shrink-0 truncate ${OG_FLUID_TEXT.body} font-medium tracking-wide text-zinc-500`}>
-        {label}
-      </p>
       <div
-        className={`mt-[var(--og-space-1)] flex min-h-0 min-w-0 w-full max-w-full flex-1 items-center overflow-hidden ${LEFT_BAND_SUB_ROW_PR}`}
+        ref={rowRef}
+        className={`flex min-h-0 min-w-0 w-full max-w-full flex-1 items-end justify-between overflow-hidden ${LEFT_BAND_SUB_ROW_PR}`}
       >
-        <p
-          className={
-            "flex w-full min-w-0 items-baseline font-bold leading-none tracking-tight text-zinc-50 " +
-            /* cqw 相对 LeftBand @container；与 --og-text-hero-flow 取较小，防裁「万元」 */
-            "text-[length:clamp(1.25rem,min(var(--og-text-hero-flow),10.5cqw),3.25rem)]"
-          }
+        <FitText
+          mode="fill"
+          watch={text}
+          align="left"
+          vAlign="bottom"
+          minPx={FIT_TEXT_MIN_PX}
+          maxPx={FIT_TEXT_HERO_MAX_PX}
+          className="h-full min-w-0 flex-1 font-bold leading-none tracking-tight text-zinc-50"
         >
-          <span className="min-w-0 flex-1 truncate tabular-nums">{fmtNum(value)}</span>
-          <MainValueUnit />
-        </p>
+          <span className="tabular-nums">{text}</span>
+        </FitText>
+        <MainValueUnit fitPx={fitPx} />
       </div>
     </div>
   );
 }
 
-/** 左栏副指标单元：标签在上、数值在下；色跟「本年累计」(zinc-500) */
+/** 左栏副指标单元：标签在上、数值在下；色跟主数旁单位/副文案 (zinc-500) */
 function LeftBandMetricCell({
   item,
   align = "left",
@@ -455,7 +494,7 @@ export function FundsRatioBar({
 /**
  * 资金第 4/5 行：标签 + 金额同行基线对齐（leading-none + items-baseline）。
  * items-end 只齐盒子底，字号不同时视觉仍「字低数高」；基线对齐才齐字形。
- * 字色对齐「当前余额」(zinc-500)。
+ * 字色对齐副文案 (zinc-500)。
  */
 function FundsLabelAmount({
   label,
@@ -550,13 +589,13 @@ function LeftBand({ card }: { card: KpiCardItem }) {
       : undefined;
 
   return (
-    /* @container：主数字号按列宽 cqw 降级（150%/窄宽防裁「万元」）；整栏禁滚 */
+    /* @container：副指标仍走 cqw；主数由 FitText fill 按格缩放。整栏禁滚 */
     <div className="@container grid h-full min-h-0 min-w-0 grid-rows-5 overflow-hidden">
       {/* 第 1/5：标题贴该区顶左（字号 class 不变） */}
       <div className="flex min-h-0 min-w-0 items-start justify-start overflow-hidden">
         <KpiTitle title={card.title} />
       </div>
-      {/* 第 2/5～3/5（row-span-2）：本年累计 + 主数；流水有上年/同比等则叠在 extras */}
+      {/* 第 2/5～3/5（row-span-2）：主数；流水有上年/同比等则叠在 extras */}
       <div className="row-span-2 flex min-h-0 min-w-0 flex-col items-stretch justify-center overflow-hidden">
         <LeftBandHero value={card.value} />
         {flowExtras.length > 0 ? (
@@ -589,9 +628,9 @@ function FundsLeftBand({ card }: { card: KpiCardItem }) {
       <div className="flex min-h-0 min-w-0 items-start justify-start overflow-hidden">
         <KpiTitle title={card.title} />
       </div>
-      {/* 第 2/5～3/5：当前余额 + 主数（LeftBandHero）；禁 overflow-y-visible→auto */}
+      {/* 第 2/5～3/5：主数（LeftBandHero）；禁 overflow-y-visible→auto */}
       <div className="row-span-2 flex min-h-0 min-w-0 flex-col items-stretch justify-center overflow-hidden">
-        <LeftBandHero value={card.value} label="当前余额" />
+        <LeftBandHero value={card.value} />
       </div>
       {/* 第 4/5：海外|融资 标签+金额（基线对齐） */}
       <div className="flex min-h-0 min-w-0 flex-col overflow-hidden">
