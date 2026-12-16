@@ -88,6 +88,10 @@ import { OG_FLUID_LAYOUT, OG_FLUID_SPACE } from "@/app/lib/fluid_type";
 - 用法：`<XAxis dataKey="name" {...BUSINESS_X_AXIS} />`、`<YAxis {...BUSINESS_Y_AXIS} tickFormatter={...} />`、`<CartesianGrid {...BUSINESS_GRID} />`；需要微调时在展开之后覆盖（如散点图 `width={34}`）。
 - 仅限经营数据页（月度柱图、项目趋势对比、流水-利润散点）；竞品财报 / 汇率页不使用（保持各自固定轴线与底色）。隐藏轴的迷你趋势图（`<YAxis hide>`）不适用。
 - 图例字号与轴 tick 同为 11px。
+- 总览流水卡、项目明细收入趋势可画平均虚线，取 `CHART_CHROME.avgLine`（`--og-chart-avg-line`）。口径：已有月份（非 null、有限数）算术平均；无有效月不画线。
+- 项目流水 / 利润的 KPI 或上年全年底层柱取 `CHART_CHROME.kpiSoft`（`--og-chart-kpi-soft`）。浅色不用 blue-300，避免白底发灰。
+- 项目流水行尾达成率颜色取 `--og-rate-ok` / `--og-rate-low`（达到或超过 100% / 低于 100%；目标 ≤ 0 显示「—」）。列 `shrink-0`，柱区 `min-w-0`，名称与达成率不互相覆盖。
+- 项目明细左侧迷你面积图 Y 域锚定真实 0（全正从 0 起，含负值时画零轴），不用 `dataMin`–`dataMax` 把小波动拉满。
 
 ## 文件夹签轮播面板（TabCarouselPanel）阴影
 

@@ -27,6 +27,7 @@ import {
   CHART_CHROME,
 } from "../../lib/business_chart_colors";
 import { OG_FLUID_TEXT } from "../../lib/fluid_type";
+import { calcKpiRate } from "../../lib/business_chart_math";
 import { resolveYoyBasis, yoyBasisLabel } from "../../lib/business_yoy_basis";
 import { formatDecimal1 } from "./format";
 import { FundsRatioBar } from "./KpiCard";
@@ -523,7 +524,6 @@ function FlowProfitScatter({
  * 3.3 + 3.5 合并：项目流水达成（实际 vs 目标，含上年参考）
  * 版式参考「Target Achievement」：左侧名称、右侧分段进度条、超出滚动。
  */
-const KPI_COLOR = BUSINESS_SERIES_EXTRA.sky; // KPI-B / 上年全年：天蓝（sky-400），与站点蓝 #2563eb 区分
 /** 项目同比增减额：增 = 站点蓝，减 = 瀑布/树图「亏损橙」 */
 const DELTA_UP_COLOR = BUSINESS_CHART_COLORS.current;
 const DELTA_DOWN_COLOR = BUSINESS_SERIES_EXTRA.orange;
@@ -538,6 +538,18 @@ const ROW_H = "max(2.75rem, 10cqh)"; // 单行总高
 const BAR_H = `calc(${ROW_H} - 13px)`; // 柱本体高（扣除行内上下留白 8px + 条下刻度 5px）
 const FS_NAME = `clamp(13px, calc(${ROW_H} * 0.22), 16px)`; // 项目名
 const FS_VAL = `clamp(11px, calc(${ROW_H} * 0.18), 14px)`; // 主数值
+/**
+ * 项目流水 / 项目利润：主柱（本年实际，蓝）高度 = 项目名字号 × BAR_TO_FONT_RATIO（当前 2.2，建议 1.8~2.2，微调只改此值）。
+ * 底层全高柱（KPI-B / 上年全年）与上年同期刻度保持原相对比例：主柱占 BAR_MAIN_FRAC（72%），
+ * 故整体柱区高 = 主柱高 ÷ 0.72；柱区在行内垂直居中（含条下 5px 刻度条的对称留白）。
+ * 项目同比增减额图仍用 BAR_H，不受此比例影响。
+ */
+const BAR_TO_FONT_RATIO = 2.2; // 改前≈2.75，1.2 过细；1.8~2.2 可微调
+const BAR_MAIN_FRAC = 0.72;
+const BAR_AXIS_GAP = 5; // 条下刻度条高度（px）；柱区顶部同量留白，使柱本体在行内居中
+const BAR_ROW_PAD = 2; // 柱区+上下留白与行边界之间的最小安全余量（px，上下合计）
+/** 柱区高 = min(按字号比例，行内可用高度)：矮视口行高触底（2.75rem）时自动封顶，不溢出、不重叠，仍居中 */
+const BAR_H_CHART = `min(calc(${FS_NAME} * ${BAR_TO_FONT_RATIO} / ${BAR_MAIN_FRAC}), calc(${ROW_H} - ${2 * BAR_AXIS_GAP + BAR_ROW_PAD}px))`;
 const BAR_RADIUS = "0.375rem"; // 柱外端圆角（同 MonthlyYoyChart 圆角思路）
 
 /** 本年蓝渐变（同 MonthlyYoyChart：current 0.25→1），从零轴向外端渐实；负值反向 */
@@ -547,14 +559,36 @@ function barGradient(color: string, negative: boolean): string {
 function currentGradient(negative: boolean): string {
   return barGradient(BUSINESS_CHART_COLORS.current, negative);
 }
-/** KPI-B 天蓝渐变：与本年柱同向、同透明度走向（0.25→1），以天蓝为基色 */
+/** KPI-B 浅蓝渐变：与本年柱同向（约 25%→实色）。色走主题变量，浅色不会停在过淡的 blue-300。 */
 function kpiGradient(negative: boolean): string {
-  return barGradient(KPI_COLOR, negative);
+  const color = CHART_CHROME.kpiSoft;
+  return `linear-gradient(to ${negative ? "left" : "right"}, color-mix(in srgb, ${color} 25%, transparent), ${color})`;
 }
 
 const NAME_W = 112; // 项目名列宽（增减额图）
 /** 项目流水 / 项目利润：项目名之后不再显示数字列，名称列独占左侧 */
 const CHART_NAME_W = NAME_W + 24;
+
+/**
+ * 项目流水：行尾 KPI 达成率列（本年实际 ÷ KPI，恢复自原设计 RATE_W 列，但列宽改为按最长数字自适应）。
+ * 字号沿用原次级数字（clamp 10~13px）；颜色走主题变量：>=100% 绿、<100% 琥珀（深/浅色各自取可读值）。
+ */
+const FS_RATE = `clamp(10px, calc(${ROW_H} * 0.16), 13px)`;
+const RATE_OK_COLOR = "var(--og-rate-ok)";
+const RATE_LOW_COLOR = "var(--og-rate-low)";
+const RATE_HEAD_EM = 3.1; // 表头「达成率」10px×3 字 ≈ 30px，列宽下限保证 FS_RATE>=10px 时放得下
+
+/** 达成率列宽（em，按 FS_RATE）：按实际最长「数字%」估算（数字/负号 0.6em，小数点/千分位 0.3em，% 0.85em） */
+function rateColWidthEm(rates: (number | null)[]): number {
+  let max = 1; // 至少容纳「—」
+  for (const r of rates) {
+    if (r == null) continue;
+    let w = 0.1;
+    for (const ch of `${fmtNeg(r)}%`) w += ch === "." || ch === "," ? 0.3 : ch === "%" ? 0.85 : 0.6;
+    if (w > max) max = w;
+  }
+  return Math.max(max, RATE_HEAD_EM);
+}
 
 /**
  * 项目名列宽：按最长项目名撑开（不省略、不换行）。
@@ -581,9 +615,11 @@ function ProjectTargetChart({ data, embedded = false }: { data: ProjectAccountin
     const lastYear = data.flowByProject.previousYear[i] ?? 0;
     // 同比：有上年同期数据才计算，分母取绝对值以保留真实方向
     const yoyRate = lastYear !== 0 ? ((actual - lastYear) / Math.abs(lastYear)) * 100 : null;
-    return { name, actual, target, lastYear, yoyRate };
+    const rate = calcKpiRate(actual, target);
+    return { name, actual, target, lastYear, yoyRate, rate };
   }).sort((a, b) => b.actual - a.actual); // 按本年实际流水从高到低
   const nameW = nameColWidthCss(rows.map((r) => r.name), CHART_NAME_W);
+  const rateW = `${rateColWidthEm(rows.map((r) => r.rate))}em`;
 
   const posMax = Math.max(...rows.flatMap((r) => [r.actual, r.lastYear, r.target, 0]));
   const negMax = Math.max(...rows.flatMap((r) => [-r.actual, -r.lastYear, -r.target, 0]));
@@ -638,7 +674,7 @@ function ProjectTargetChart({ data, embedded = false }: { data: ProjectAccountin
           {/* 顶部刻度（唯一显示数字的位置） */}
           <div className="mb-1 flex shrink-0 items-center gap-2">
             <div style={{ width: nameW }} className="shrink-0" />
-            <div className="relative h-4 flex-1">
+            <div className="relative h-4 min-w-0 flex-1">
               {axisTicks.filter((t) => t >= 0).map((t) => (
                 <span
                   key={t}
@@ -648,6 +684,14 @@ function ProjectTargetChart({ data, embedded = false }: { data: ProjectAccountin
                   {fmtAxis(t)}
                 </span>
               ))}
+            </div>
+            {/* 行尾 KPI 达成率列表头（与行内列同宽；字号与顶部刻度同为 10px） */}
+            <div
+              className="flex shrink-0 justify-end whitespace-nowrap text-right"
+              style={{ width: rateW, fontSize: FS_RATE }}
+              title="KPI 达成率 = 本年实际 ÷ KPI"
+            >
+              <span className="text-[10px] text-zinc-500">达成率</span>
             </div>
           </div>
 
@@ -659,7 +703,7 @@ function ProjectTargetChart({ data, embedded = false }: { data: ProjectAccountin
           >
             {rows.map((r) => {
               const actualPct = toPct(r.actual);
-              const rate = r.target > 0 ? (r.actual / r.target) * 100 : null;
+              const rate = r.rate;
               return (
                 <div
                   key={r.name}
@@ -671,8 +715,8 @@ function ProjectTargetChart({ data, embedded = false }: { data: ProjectAccountin
                     <span className="whitespace-nowrap text-zinc-200" style={{ fontSize: FS_NAME }}>{r.name}</span>
                   </div>
                   {/* 三层数据条 + 条下刻度线（不显示数字） */}
-                  <div className="relative flex-1">
-                    <div className="relative" style={{ height: BAR_H }}>
+                  <div className="relative min-w-0 flex-1" style={{ paddingTop: BAR_AXIS_GAP }}>
+                    <div className="relative" style={{ height: BAR_H_CHART }}>
                       <span className="absolute top-0 h-full w-px bg-zinc-600/70" style={{ left: `${zeroPct}%` }} />
                       {/* KPI-B：底层基准柱（全高，在本年柱与上年刻度之下） */}
                       {r.target !== 0 && (
@@ -728,6 +772,17 @@ function ProjectTargetChart({ data, embedded = false }: { data: ProjectAccountin
                       <p>KPI {fmtNeg(r.target)}</p>
                       <p>KPI达成率 {rate == null ? "—" : `${fmtNeg(rate)}%`}</p>
                     </div>
+                  </div>
+                  {/* 行尾：KPI 达成率（目标缺失 / 为 0 → 「—」） */}
+                  <div
+                    className="shrink-0 whitespace-nowrap text-right tabular-nums"
+                    style={{ width: rateW, fontSize: FS_RATE }}
+                  >
+                    {rate == null ? (
+                      <span className="text-zinc-600">—</span>
+                    ) : (
+                      <span style={{ color: rate >= 100 ? RATE_OK_COLOR : RATE_LOW_COLOR }}>{fmtNeg(rate)}%</span>
+                    )}
                   </div>
                 </div>
               );
@@ -1012,7 +1067,7 @@ function ProfitTargetChart({ data, embedded = false }: { data: ProjectAccounting
       <div className={`mb-1 flex shrink-0 flex-wrap items-center gap-2 ${embedded ? "justify-end" : "justify-between"}`}>
         {!embedded && <h3 className="text-sm font-medium text-zinc-300">项目利润</h3>}
         <div className="flex items-center gap-3 text-[10px] text-zinc-400">
-          <span className="flex items-center gap-1"><i className="inline-block h-2 w-4 rounded-sm" style={{ background: barGradient(KPI_COLOR, false) }} />上年全年</span>
+          <span className="flex items-center gap-1"><i className="inline-block h-2 w-4 rounded-sm" style={{ background: kpiGradient(false) }} />上年全年</span>
           <span className="flex items-center gap-1"><i className="inline-block h-2 w-4 rounded-sm" style={{ background: currentGradient(false) }} />本年实际</span>
           <span className="flex items-center gap-1"><i className="inline-block h-3 w-[2px] rounded-full" style={{ background: PREV_YEAR_TICK }} />上年同期</span>
         </div>
@@ -1025,7 +1080,7 @@ function ProfitTargetChart({ data, embedded = false }: { data: ProjectAccounting
           {/* 顶部刻度（唯一显示数字处） */}
           <div className="mb-1 flex shrink-0 items-center gap-2">
             <div style={{ width: nameW }} className="shrink-0" />
-            <div className="relative h-4 flex-1">
+            <div className="relative h-4 min-w-0 flex-1">
               {axisValues.map((t) => (
                 <span key={t} className="absolute -translate-x-1/2 text-[10px] text-zinc-500" style={{ left: `${toPct(t)}%` }}>
                   {fmtAxis(t)}
@@ -1047,16 +1102,16 @@ function ProfitTargetChart({ data, embedded = false }: { data: ProjectAccounting
                   <div className="flex shrink-0 items-baseline" style={{ width: nameW }}>
                     <span className="whitespace-nowrap text-zinc-200" style={{ fontSize: FS_NAME }}>{r.name}</span>
                   </div>
-                  <div className="relative flex-1">
-                    <div className="relative" style={{ height: BAR_H }}>
+                  <div className="relative min-w-0 flex-1" style={{ paddingTop: BAR_AXIS_GAP }}>
+                    <div className="relative" style={{ height: BAR_H_CHART }}>
                       <span className="absolute top-0 h-full w-px bg-zinc-600/70" style={{ left: `${zeroPct}%` }} />
-                      {/* 上年全年：底层全高天蓝渐变圆角柱（同项目流水图 KPI-B） */}
+                      {/* 上年全年：底层全高浅蓝渐变圆角柱（同项目流水图 KPI-B） */}
                       {r.lastFull !== 0 && (
                         <div
                           className="absolute top-0 h-full"
                           style={{
                             ...barStyle(r.lastFull),
-                            background: barGradient(KPI_COLOR, r.lastFull < 0),
+                            background: kpiGradient(r.lastFull < 0),
                             borderRadius: r.lastFull >= 0 ? `0 ${BAR_RADIUS} ${BAR_RADIUS} 0` : `${BAR_RADIUS} 0 0 ${BAR_RADIUS}`,
                           }}
                         />

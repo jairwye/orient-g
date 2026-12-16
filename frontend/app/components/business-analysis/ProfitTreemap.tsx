@@ -218,6 +218,9 @@ export function ProfitTreemap({
     return ls;
   }, [nodes, nodeW, gap]);
 
+  /** 当前可见的最右一列（随折叠/展开变化）的深度 */
+  const maxDepth = useMemo(() => nodes.reduce((m, n) => Math.max(m, n.depth), 0), [nodes]);
+
   const chart = (
     <div className="relative h-full min-h-0 w-full min-w-0">
       {!embedded && (
@@ -253,6 +256,7 @@ export function ProfitTreemap({
               n.size != null
                 ? `${isNeg ? "−" : ""}${formatDecimal1(Math.abs(signed))}${pct != null ? `（${isNeg ? "−" : ""}${pct.toFixed(1)}%）` : ""}`
                 : "";
+            const isRightmostCol = n.depth === maxDepth;
             const nameMax = Math.max(5, Math.floor((nodeW - 8) / (n.isLeaf ? 10 : 11.5)));
             return (
               <g key={`${n.name}-${i}`}>
@@ -276,11 +280,16 @@ export function ProfitTreemap({
                 >
                   {truncate(n.name, nameMax)}
                 </text>
+                {/* 最右列横条：名称（上）贴条左缘左对齐；数值+占比（下）贴条右缘右对齐 */}
                 <text
-                  x={x}
+                  x={isRightmostCol ? x + Math.max(0, nodeW - 2) : x}
                   y={valueY}
-                  textAnchor="start"
-                  style={{ fill: isNeg ? NEG_TEXT : n.isLeaf ? "var(--og-tree-value)" : "var(--og-tree-value-strong)" }}
+                  textAnchor={isRightmostCol ? "end" : "start"}
+                  data-tree-value={isRightmostCol ? "right" : undefined}
+                  style={{
+                    fill: isNeg ? NEG_TEXT : n.isLeaf ? "var(--og-tree-value)" : "var(--og-tree-value-strong)",
+                    fontVariantNumeric: "tabular-nums",
+                  }}
                   fontSize={n.isLeaf ? 9.5 : 10.5}
                 >
                   {valueText}

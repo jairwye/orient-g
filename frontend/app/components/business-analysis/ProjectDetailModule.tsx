@@ -13,6 +13,7 @@ import {
   Line,
   Pie,
   PieChart,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -30,6 +31,8 @@ import {
   CHART_CHROME,
   CHART_TOOLTIP_CONTENT_STYLE,
 } from "../../lib/business_chart_colors";
+import { averageOfValidMonths } from "../../lib/business_avg";
+import { metricTrendDomain } from "../../lib/business_chart_math";
 import { OG_FLUID_TEXT } from "../../lib/fluid_type";
 import { OgScrollArea } from "../OgCustomScrollbar";
 import { FitText } from "./FitText";
@@ -72,6 +75,9 @@ function TrendComparisonPanel({
   const directFee = rowMap.get("直接费用") ?? [];
   const sharedFee = rowMap.get("公摊费用") ?? [];
   const projectBorne = rowMap.get("项目承担") ?? [];
+
+  // 收入平均：当前项目「主营收入」已有月份（≤ 报告月，null 不计分母）的算术平均；切换项目随 data 重算
+  const incomeAvg = averageOfValidMonths(income);
 
   const chartData = labels.map((label, i) => ({
     name: label,
@@ -154,9 +160,36 @@ function TrendComparisonPanel({
                       {it.label}
                     </span>
                   ))}
+                  {incomeAvg != null && (
+                    <span className="flex items-center gap-1">
+                      <svg width="16" height="2" aria-hidden className="overflow-visible">
+                        <line
+                          x1="0"
+                          y1="1"
+                          x2="16"
+                          y2="1"
+                          stroke={CHART_CHROME.avgLine}
+                          strokeWidth={1.5}
+                          strokeDasharray="3 2"
+                        />
+                      </svg>
+                      收入平均
+                    </span>
+                  )}
                 </div>
               )}
             />
+            {/* 收入平均：贯穿全年（X 轴全宽）的浅蓝虚线 */}
+            {incomeAvg != null && (
+              <ReferenceLine
+                y={incomeAvg}
+                stroke={CHART_CHROME.avgLine}
+                strokeWidth={1.5}
+                strokeDasharray="5 4"
+                ifOverflow="extendDomain"
+                isFront
+              />
+            )}
             {/* 堆叠柱：五类成本费用，同色系渐变 */}
             <Bar dataKey="主营成本" stackId="cost" fill={STACK_COLORS[0]} barSize={26} />
             <Bar dataKey="人工成本" stackId="cost" fill={STACK_COLORS[1]} />
@@ -911,6 +944,7 @@ function MetricBand({
 }) {
   const deltaTone = delta == null ? undefined : delta >= 0 ? "pos" : "neg";
   const yoyTone = lastYoy == null ? undefined : lastYoy >= 0 ? "pos" : "neg";
+  const { domain: yDomain, hasNegative } = metricTrendDomain(chartData.map((d) => d.v));
 
   return (
     <div className="@container flex h-full min-h-0 min-w-0 flex-col overflow-hidden px-[var(--og-space-3)] py-[var(--og-space-2)]">
@@ -1000,11 +1034,11 @@ function MetricBand({
         </div>
       </div>
 
-      {/* 下：趋势容器恢复自然高度 3.1rem，无内边距；图表 100% 填满，Y 域取 dataMin..dataMax，曲线纵向充满 */}
+      {/* 下：趋势容器恢复自然高度 3.1rem，无内边距；图表 100% 填满；Y 域基线锚定真实 0（全正 [0, max·1.08]；含负值 [min·1.08, max·1.08] 且包含 0 并画零轴线），避免微小波动被放大误导 */}
       <div className="relative h-[3.1rem] min-h-[0.5rem] w-full shrink overflow-hidden">
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart data={chartData} margin={{ top: 2, right: 2, bottom: 1, left: 2 }}>
-            <YAxis hide width={0} domain={["dataMin", "dataMax"]} />
+            <YAxis hide width={0} domain={yDomain} />
             <XAxis
               dataKey="name"
               tick={false}
@@ -1012,6 +1046,9 @@ function MetricBand({
               axisLine={{ stroke: CHART_CHROME.axisLineSoft }}
               height={1}
             />
+            {hasNegative ? (
+              <ReferenceLine y={0} stroke={CHART_CHROME.axisLine} strokeWidth={1} strokeDasharray="3 3" />
+            ) : null}
             <Area
               type="monotone"
               dataKey="v"
@@ -1019,7 +1056,7 @@ function MetricBand({
               strokeWidth={1.5}
               fill={stroke}
               fillOpacity={0.22}
-              baseValue="dataMin"
+              baseValue={0}
               connectNulls={false}
               isAnimationActive={false}
             />

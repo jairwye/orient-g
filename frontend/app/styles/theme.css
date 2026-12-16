@@ -64,6 +64,9 @@ html:not(.light) {
   --og-chart-zero-line: rgba(255, 255, 255, 0.15);
   /* 上年同期短刻度 / 资金占比柱刻度线 */
   --og-chart-prev-tick: #e4e4e7;
+  /* 全年平均虚线 / KPI 底层柱：站点蓝浅蓝版（blue-300 #93c5fd） */
+  --og-chart-avg-line: #93c5fd;
+  --og-chart-kpi-soft: #93c5fd;
   /* 横向条底轨（利润驱动树图等）：深色 = 历史 BUSINESS_CHART_COLORS.previous（不变） */
   --og-chart-track: #3f3f46;
   --og-funds-tick: #ffffff;
@@ -110,6 +113,10 @@ html:not(.light) {
 
   /* 项目核算左侧项目签横向弹出条底：深色 = 原 bg-zinc-950/85（不变） */
   --og-tagpop-bg: rgb(9 9 11 / 0.85);
+
+  /* 项目流水行尾 KPI 达成率：>=100% / <100%（深色 = 原 emerald-400 / amber-400） */
+  --og-rate-ok: #34d399;
+  --og-rate-low: #fbbf24;
 }
 
 html.light {
@@ -194,6 +201,9 @@ html.light {
   --og-chart-zero-line: rgba(24, 24, 27, 0.25);
   /* 上年刻度：深中性灰，压在蓝柱 / 白底上均清晰 */
   --og-chart-prev-tick: #27272a; /* zinc-800 */
+  /* 平均虚线与 KPI 底层柱：白底上 blue-300 偏淡，用 blue-400 */
+  --og-chart-avg-line: #60a5fa;
+  --og-chart-kpi-soft: #60a5fa;
   /* 横向条底轨：zinc-200，与浅色滚动条轨 / Brush 底同源，干净不脏 */
   --og-chart-track: #e4e4e7;
   --og-funds-tick: #18181b; /* zinc-900 */
@@ -245,6 +255,10 @@ html.light {
 
   /* 项目签弹出条：原浅色 = bg-zinc-950/85 → rgb(255 255 255 / 0.94)；降一档更透明 0.94 → 0.75（blur 保可读） */
   --og-tagpop-bg: rgb(255 255 255 / 0.75);
+
+  /* 项目流水行尾 KPI 达成率：白底下取 emerald-700 / amber-700 保证对比度 */
+  --og-rate-ok: #047857;
+  --og-rate-low: #b45309;
 }
 
 /* 竞品财报：多数图 tick={{fontSize}} 覆盖了 fill → 回落 recharts 默认 #666；浅色统一走主题轴字色 */
