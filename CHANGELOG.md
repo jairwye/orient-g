@@ -10,6 +10,7 @@
   - **含 DB 迁移**（非破坏性，仅新建表）：`20261216_125a_user_prefs` 新建 `user_preferences`。上线须**先备份**再执行 `docker compose exec backend alembic -c backend/alembic.ini upgrade head`（容器启动不会自动迁移）；未迁移时 `/me` 仍可用（偏好为空、页面深色），但保存外观会失败。
 - **经营数据看板 UI 迭代**：四个页签统一满屏壳（`OG_FLUID_LAYOUT.pageShell`）；利润驱动瀑布 + 科目桑基图；项目核算 / 项目明细轮播面板与项目标签列；经营图表轴 / 网格统一取 `CHART_CHROME`（随主题）。
 - **经营数据图表可读性（无 API / 无 DB 迁移）**：总览「流水」与项目明细「主营收入」画已有月份算术平均虚线（报告月之后的 null 不进分母）；资金卡图例为「本年/上年现金流」。项目流水行尾恢复 KPI 达成率（目标 ≤ 0 显示「—」）。项目流水/利润柱高按项目名字号比例，矮行封顶。KPI 底层柱与平均线随深浅色（`--og-chart-kpi-soft` / `--og-chart-avg-line`，浅色用 blue-400）。利润树最右列数值右对齐。项目明细迷你趋势 Y 轴锚定 0。
+- **项目总览分栏与同比增减额棒棒糖（无 API / 无 DB 迁移 / 无新环境变量）**：项目总览左右栏 flex 由 36:64 调整为 30:70。渠道费比例与利润率线长改为逐行软压缩（`frontend/app/lib/lollipop_scale.ts`，±100 百分点内线性，超出后渐近趋近满长），极端值不再压短同列其它线；超出阈值的线段加压缩标记，数字仍为真实值。上线仅需更新 frontend 镜像。
 - **项目同比增减额按报表年份切换口径**：`/api/business-analysis/project-accounting` 新增 `incomeDeltaByProject`、`period`，`projects[]` 增 `income/incomeLastYear/incomeYoy`（仅新增字段，旧字段不变）；报表年份早于 2027 或上年流水为空时第一列显示「收入 / 利润增减额」，否则沿用「流水 / 利润增减额」（`frontend/app/lib/business_yoy_basis.ts`）。同批：项目流水 / 利润图左侧只留项目名（数值见浮层）、棒棒糖列宽按数据自适应、利润树状图叶子列名称上移、桑基图尾部四节点（税费 / 财务费用 / 渠道费 / 净利润）固定左→右顺序、项目明细副指标按卡宽自适应字号、项目标签列只列有归属的项目（数据源无归属列时退回全量）。**无 DB 迁移、无新环境变量**；上线仅需更新 frontend + backend 镜像。
 - **1.2.4.d D4 Vikunja 开通自动化**：`scripts/provision_vikunja_users.py` + `backend/services/vikunja_provision.py`（Orient-G→用户/共享项目角色；共享实例安全闸；Admin API→CLI 回退）。**无 DB 迁移**。
 - **1.2.4.f 规格（draft）**：汇报确认写 Vikunja（规格入库；本迭代不含写库代码）。
