@@ -73,7 +73,7 @@ import { OG_FLUID_LAYOUT, OG_FLUID_SPACE } from "@/app/lib/fluid_type";
 ## 项目总览分栏比例
 
 - 项目总览（`ProjectAccountingModule`）左（汇总卡 / 海外占比 / 散点）右（三轮播图表）为 flex 比例分栏：左 `flex-[30_1_0%]`、右 `flex-[70_1_0%]`（原 36 : 64，左侧相对缩窄约 17%）；左列保留 `min-w-[min(100%,22rem)]` 下限，窄视口不再继续压缩，卡内文字靠 FitText / clamp 收口。
-- 「项目同比增减额」图：渠道费比例、利润率两列棒棒糖线长由 `lib/lollipop_scale.ts` 的 `softClipFraction` 逐行独立映射（数据单位为百分点，如 35 = 35%）：|v| ≤ T(=100) 线性占比 = max(0.06, |v|/T × K(=0.85))；|v| > T 为 K + (1−K)(1 − exp(−(|v|−T)/T))，单调趋近 1，极端值不压缩其它行；超出 T 的行在线段近端加斜切双竖线「║」标记，tooltip 说明「超出 ±100% 已压缩显示」，数字仍为真实值；最大线长 `LOLLI_LINE_MAX` = clamp(24px, 2vw, 40px)。列宽在负值侧、正值侧分别取最宽数字与最长线，避免线长随视口变化时估窄裁切。
+- 「项目同比增减额」图：渠道费比例、利润率两列棒棒糖线长由 `lib/lollipop_scale.ts` 的 `softClipFraction` 逐行独立映射（数据单位为百分点，如 35 = 35%）：|v| ≤ T(=100) 线性占比 = max(0.06, |v|/T × K(=0.85))；|v| > T 为 K + (1−K)(1 − exp(−(|v|−T)/T))，单调趋近 1，极端值不压缩其它行；超出 T 的行在线段近端加斜切双竖线「║」标记，tooltip 说明「超出 ±100% 已压缩显示」，数字仍为真实值；最大线长 `LOLLI_LINE_MAX` = clamp(32px, 3vw, 60px)（原 clamp(24px, 2vw, 40px)，线长上限约 +33%~50%），列宽下限 `LOLLI_MIN_W` = 66px（原 54px）；收入/利润增减额柱区仍为 flex-1，但 `maxWidth` 封顶为 `clamp(240px, 30vw, 560px)`（`DELTA_BAR_MAX_W`，表头同步，并 `min-w-0`，窄视口表头截断而不挤进数值列），柱长比例不变。列宽在负值侧、正值侧分别取最宽数字与最长线，避免线长随视口变化时估窄裁切。
 
 ## 参考实现
 

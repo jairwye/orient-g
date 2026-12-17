@@ -817,12 +817,14 @@ function fmtAxis(v: number): string {
 /** 棒棒糖列固定字号（与表头 text-[10px] 同值，保证表头/各行 em 列宽一致；不用 cqh，因表头在列表容器外无法对齐） */
 const LOLLI_FS = "10px";
 const LOLLI_PAD = 2; // 轴左侧基础留白（无负值时）
-/** 横线最大长度：随视口自适应（约 24~40px，原固定 12px）；列宽由它撑开，故不挤占其它列的固定份额 */
-const LOLLI_LINE_MAX = "clamp(24px, 2vw, 40px)";
+/** 横线最大长度：随视口自适应（约 32~60px；原 clamp(24px, 2vw, 40px)，约 +33%~50%，拉宽两列、拉开线长差异）；列宽由它撑开 */
+const LOLLI_LINE_MAX = "clamp(32px, 3vw, 60px)";
+/** 增减额柱区最大宽度（随视口，约 240~560px）：宽屏不再用 flex-1 铺满剩余宽度；表头与柱区同步封顶。柱长比例逻辑不变 */
+const DELTA_BAR_MAX_W = "clamp(240px, 30vw, 560px)";
 const LOLLI_DOT_GAP_NEG = 6; // 负值：数字右缘 = 轴 - len - 6（圆点左缘 + 2px）
 const LOLLI_DOT_GAP_POS = 5; // 正值：数字左缘 = 轴 + len + 5
 const LOLLI_SAFE = 1; // 右侧余量
-const LOLLI_MIN_W = 54; // 列宽下限（需容下表头「渠道费比例」10px × 5 字）
+const LOLLI_MIN_W = 66; // 列宽下限（需容下表头「渠道费比例」10px × 5 字；原 54，随列加宽上调）
 
 /** 尺寸 = e(em) + p(px) + f(× LOLLI_LINE_MAX，即线长占最大线长的比例) */
 type Dim = { e: number; p: number; f: number };
@@ -1005,7 +1007,7 @@ function DeltaBar({ data, embedded = false }: { data: ProjectAccountingPayload; 
             <div style={{ width: nameW }} className="shrink-0" />
             <div className="shrink-0 text-center" style={{ width: lolliWidthCss(channelLayout) }}>渠道费比例</div>
             <div className="shrink-0 text-center" style={{ width: lolliWidthCss(marginLayout) }}>利润率</div>
-            <div className="ml-1 flex-1 text-center">{basisName} / 利润增减额</div>
+            <div className="ml-1 min-w-0 flex-1 truncate text-center" style={{ maxWidth: DELTA_BAR_MAX_W }}>{basisName} / 利润增减额</div>
             <div style={{ width: 72 }} className="shrink-0" />
           </div>
 
@@ -1033,7 +1035,7 @@ function DeltaBar({ data, embedded = false }: { data: ProjectAccountingPayload; 
                 </div>
 
                 {/* 第 3 列：增减额双向条 */}
-                <div className="relative ml-1 flex-1" style={{ height: BAR_H }}>
+                <div className="relative ml-1 min-w-0 flex-1" style={{ height: BAR_H, maxWidth: DELTA_BAR_MAX_W }}>
                   <div className="absolute inset-y-0 w-px bg-zinc-600/80" style={{ left: `${zeroPct}%` }} />
                   <Bar2 v={r.flowDelta} top="12%" />
                   <Bar2 v={r.profitDelta} top="54%" />
