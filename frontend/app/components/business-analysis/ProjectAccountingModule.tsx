@@ -29,6 +29,7 @@ import {
 import { OG_FLUID_TEXT } from "../../lib/fluid_type";
 import { calcKpiRate } from "../../lib/business_chart_math";
 import { resolveYoyBasis, yoyBasisLabel } from "../../lib/business_yoy_basis";
+import { LOLLI_CLIP_T, isSoftClipped, softClipFractions } from "../../lib/lollipop_scale";
 import { formatDecimal1 } from "./format";
 import { FundsRatioBar } from "./KpiCard";
 import { PREV_YEAR_TICK } from "./MonthlyYoyChart";
@@ -807,25 +808,32 @@ function fmtAxis(v: number): string {
 
 /**
  * 棒棒糖紧凑列宽（em + px 混合，按固定 LOLLI_FS=10px 精确估算，不再按 13px 上限过估）：
- *   列宽 = PAD + 负值侧(线长 + 圆点间隙 + 数字宽) + 正值侧(线长 + 间隙 + 数字宽) + SAFE
+ *   列宽 = PAD + 负值侧(最长线 + 圆点间隙 + 最宽数字) + 正值侧(最长线 + 间隙 + 最宽数字) + SAFE
+ * 线长随视口变化，数字与线长分取最大（不按单一参考像素挑「最宽的一行」），避免宽屏估窄裁切。
  * 数字宽度用 em 表达（tabular 数字/负号 ≈0.6em，小数点/千分位 ≈0.3em，% ≈0.85em，另加 0.1em 余量），
- * 因此列容器设 fontSize=LOLLI_FS 后，列宽恰好 = 该列最长数字所需，数字不截断、线与圆点不跨列。
- * 无负值列：负值侧为 0；有负值列：只预留实际出现的最长负数。
+ * 因此列容器设 fontSize=LOLLI_FS 后，数字不截断、线与圆点不跨列。
+ * 无负值列：负值侧为 0；有负值列：只预留实际出现的最长负数与最长线。
  */
 /** 棒棒糖列固定字号（与表头 text-[10px] 同值，保证表头/各行 em 列宽一致；不用 cqh，因表头在列表容器外无法对齐） */
 const LOLLI_FS = "10px";
 const LOLLI_PAD = 2; // 轴左侧基础留白（无负值时）
-const LOLLI_MAX = 12; // 横线最大长度（px，仅表示相对大小）
+/** 横线最大长度：随视口自适应（约 24~40px，原固定 12px）；列宽由它撑开，故不挤占其它列的固定份额 */
+const LOLLI_LINE_MAX = "clamp(24px, 2vw, 40px)";
 const LOLLI_DOT_GAP_NEG = 6; // 负值：数字右缘 = 轴 - len - 6（圆点左缘 + 2px）
 const LOLLI_DOT_GAP_POS = 5; // 正值：数字左缘 = 轴 + len + 5
 const LOLLI_SAFE = 1; // 右侧余量
 const LOLLI_MIN_W = 54; // 列宽下限（需容下表头「渠道费比例」10px × 5 字）
 
-/** 尺寸 = e(em) + p(px) */
-type Dim = { e: number; p: number };
-type LolliLayout = { axis: Dim; width: Dim; lineMax: number; maxAbs: number };
+/** 尺寸 = e(em) + p(px) + f(× LOLLI_LINE_MAX，即线长占最大线长的比例) */
+type Dim = { e: number; p: number; f: number };
+/** fracs：与入参 values 同序的线长占比（softClipFractions：±T 内线性，超出软压缩） */
+type LolliLayout = { axis: Dim; width: Dim; fracs: (number | null)[] };
 
-const dimCss = (d: Dim, extraPx = 0): string => `calc(${d.e}em + ${d.p + extraPx}px)`;
+const dimCss = (d: Dim, extraPx = 0, extraFrac = 0): string => {
+  const f = d.f + extraFrac;
+  const fPart = f === 0 ? "" : ` + ${f.toFixed(4)} * ${LOLLI_LINE_MAX}`;
+  return `calc(${d.e}em + ${d.p + extraPx}px${fPart})`;
+};
 
 function lolliLabelEm(v: number): number {
   let w = 0.1;
@@ -833,63 +841,85 @@ function lolliLabelEm(v: number): number {
   return w;
 }
 
-function lolliLen(v: number, maxAbs: number, lineMax: number): number {
-  return maxAbs > 0 ? Math.max(2, Math.min(lineMax, (Math.abs(v) / maxAbs) * lineMax)) : 2;
-}
-
-/** 每列按数据自适应：负值侧、正值侧各自只预留「实际最长线 + 数字」 */
+/** 每列按数据自适应：负值侧、正值侧各自预留「最长线 + 最宽数字」；线长占比由 softClipFractions（固定阈值 ±100 百分点 + 超出软压缩，逐行独立）给出 */
 function lolliLayout(values: (number | null)[]): LolliLayout {
-  const vals = values.filter((v): v is number => v != null);
-  const maxAbs = Math.max(...vals.map((v) => Math.abs(v)), 1);
-  let neg: Dim = { e: 0, p: 0 };
-  let pos: Dim = { e: 0, p: 14 }; // 至少容纳「—」占位
-  // 同一侧取「线长 + 数字」总宽最大者（em 与 px 混合，以 10px 字号折算比较）
-  const tot = (d: Dim) => d.e * 10 + d.p;
-  for (const v of vals) {
-    const len = lolliLen(v, maxAbs, LOLLI_MAX);
+  const fracs = softClipFractions(values);
+  let negE = 0;
+  let negF = 0;
+  let hasNeg = false;
+  let posE = 0;
+  let posF = 0;
+  let hasPos = false;
+  values.forEach((v, i) => {
+    const f = fracs[i];
+    if (v == null || f == null) return;
     const e = lolliLabelEm(v);
     if (v < 0) {
-      const d = { e, p: len + LOLLI_DOT_GAP_NEG };
-      if (tot(d) > tot(neg)) neg = d;
+      hasNeg = true;
+      if (e > negE) negE = e;
+      if (f > negF) negF = f;
     } else {
-      const d = { e, p: len + LOLLI_DOT_GAP_POS };
-      if (tot(d) > tot(pos)) pos = d;
+      hasPos = true;
+      if (e > posE) posE = e;
+      if (f > posF) posF = f;
     }
-  }
-  const axis: Dim = { e: neg.e, p: LOLLI_PAD + neg.p };
-  return { axis, width: { e: axis.e + pos.e, p: axis.p + pos.p + LOLLI_SAFE }, lineMax: LOLLI_MAX, maxAbs };
+  });
+  const neg: Dim = hasNeg ? { e: negE, p: LOLLI_DOT_GAP_NEG, f: negF } : { e: 0, p: 0, f: 0 };
+  // 无正值时至少 14px，容纳缺失值「—」
+  const pos: Dim = hasPos ? { e: posE, p: LOLLI_DOT_GAP_POS, f: posF } : { e: 0, p: 14, f: 0 };
+  const axis: Dim = { e: neg.e, p: LOLLI_PAD + neg.p, f: neg.f };
+  return { axis, width: { e: axis.e + pos.e, p: axis.p + pos.p + LOLLI_SAFE, f: axis.f + pos.f }, fracs };
 }
 
 /** 列容器宽度：不小于表头所需宽度 */
 const lolliWidthCss = (l: LolliLayout): string => `max(${LOLLI_MIN_W}px, ${dimCss(l.width)})`;
 
 /** 单列棒棒糖：轴线 + 短横（长度=比率大小）+ 圆点 + 百分比；数字始终紧贴圆点外侧。字号继承列容器（LOLLI_FS），em 才能对齐 */
-function Lollipop({ ratio, layout }: { ratio: number | null; layout: LolliLayout }) {
+function Lollipop({ ratio, frac, layout }: { ratio: number | null; frac: number | null; layout: LolliLayout }) {
   const ax = layout.axis;
-  if (ratio == null) {
+  if (ratio == null || frac == null) {
     return <div className="relative h-full"><span className="absolute top-1/2 -translate-y-1/2 text-zinc-600" style={{ left: dimCss(ax, 4) }}>—</span></div>;
   }
-  const len = lolliLen(ratio, layout.maxAbs, layout.lineMax);
+  const lenCss = `calc(${frac.toFixed(4)} * ${LOLLI_LINE_MAX})`; // 线长（仅表示列内相对大小，数字为真实值）
   const pos = ratio >= 0;
   const color = deltaColor(ratio);
+  const clipped = isSoftClipped(ratio);
+  /* 已压缩标记「║」：线段近端（圆点中心内侧 9px）一对斜切短竖线，颜色随线，深浅底均可读；仅 |v|>T 显示 */
+  const breakMark = (leftCss: string) => (
+    <span
+      aria-hidden
+      className="absolute top-1/2 h-[10px] w-[4px]"
+      style={{
+        left: leftCss,
+        transform: "translate(-50%, -50%) skewX(-22deg)",
+        borderLeft: `1.5px solid ${color}`,
+        borderRight: `1.5px solid ${color}`,
+      }}
+    />
+  );
   return (
-    <div className="relative h-full">
+    <div
+      className="relative h-full"
+      title={clipped ? `${fmtNeg(ratio)}%（超出 ±${LOLLI_CLIP_T}% 已压缩显示，线长不代表真实比例）` : undefined}
+    >
       {pos ? (
         <>
-          <span className="absolute top-1/2 h-px -translate-y-1/2" style={{ left: dimCss(ax), width: len, background: color }} />
-          <span className="absolute top-1/2 h-2 w-2 -translate-y-1/2 rounded-full" style={{ left: dimCss(ax, len - 4), background: color }} />
-          <span className="absolute top-1/2 -translate-y-1/2 whitespace-nowrap tabular-nums" style={{ left: dimCss(ax, len + LOLLI_DOT_GAP_POS), color }}>
+          <span className="absolute top-1/2 h-[2px] -translate-y-1/2 rounded-full" style={{ left: dimCss(ax), width: lenCss, background: color }} />
+          {clipped && breakMark(dimCss(ax, -9, frac))}
+          <span className="absolute top-1/2 h-2 w-2 -translate-y-1/2 rounded-full" style={{ left: dimCss(ax, -4, frac), background: color }} />
+          <span className="absolute top-1/2 -translate-y-1/2 whitespace-nowrap tabular-nums" style={{ left: dimCss(ax, LOLLI_DOT_GAP_POS, frac), color }}>
             {fmtNeg(ratio)}%
           </span>
         </>
       ) : (
         <>
-          <span className="absolute top-1/2 h-px -translate-y-1/2" style={{ left: dimCss(ax, -len), width: len, background: color }} />
-          <span className="absolute top-1/2 h-2 w-2 -translate-y-1/2 rounded-full" style={{ left: dimCss(ax, -len - 4), background: color }} />
+          <span className="absolute top-1/2 h-[2px] -translate-y-1/2 rounded-full" style={{ left: dimCss(ax, 0, -frac), width: lenCss, background: color }} />
+          {clipped && breakMark(dimCss(ax, 9, -frac))}
+          <span className="absolute top-1/2 h-2 w-2 -translate-y-1/2 rounded-full" style={{ left: dimCss(ax, -4, -frac), background: color }} />
           {/* 负数：数字右缘贴圆点左侧 2px */}
           <span
             className="absolute top-1/2 whitespace-nowrap tabular-nums"
-            style={{ left: dimCss(ax, -len - LOLLI_DOT_GAP_NEG), transform: "translate(-100%, -50%)", color }}
+            style={{ left: dimCss(ax, -LOLLI_DOT_GAP_NEG, -frac), transform: "translate(-100%, -50%)", color }}
           >
             {fmtNeg(ratio)}%
           </span>
@@ -984,7 +1014,7 @@ function DeltaBar({ data, embedded = false }: { data: ProjectAccountingPayload; 
             contentClassName={LIST_SCROLL_CONTENT}
             overflow="y"
           >
-            {rows.map((r) => (
+            {rows.map((r, ri) => (
               <div key={r.name} className="flex shrink-0 items-center gap-2" style={{ height: ROW_H }}>
                 <div className="shrink-0 whitespace-nowrap text-zinc-200" style={{ width: nameW, fontSize: FS_NAME }}>
                   {r.name}
@@ -993,13 +1023,13 @@ function DeltaBar({ data, embedded = false }: { data: ProjectAccountingPayload; 
                 {/* 第 1 列：渠道费比例 */}
                 <div className="relative shrink-0" style={{ width: lolliWidthCss(channelLayout), height: BAR_H, fontSize: LOLLI_FS }}>
                   <div className="absolute inset-y-0 w-px bg-zinc-600/70" style={{ left: dimCss(channelLayout.axis) }} />
-                  <Lollipop ratio={r.channelFeeRatio} layout={channelLayout} />
+                  <Lollipop ratio={r.channelFeeRatio} frac={channelLayout.fracs[ri]} layout={channelLayout} />
                 </div>
 
                 {/* 第 2 列：利润率 */}
                 <div className="relative shrink-0" style={{ width: lolliWidthCss(marginLayout), height: BAR_H, fontSize: LOLLI_FS }}>
                   <div className="absolute inset-y-0 w-px bg-zinc-600/70" style={{ left: dimCss(marginLayout.axis) }} />
-                  <Lollipop ratio={r.profitMargin} layout={marginLayout} />
+                  <Lollipop ratio={r.profitMargin} frac={marginLayout.fracs[ri]} layout={marginLayout} />
                 </div>
 
                 {/* 第 3 列：增减额双向条 */}
@@ -1178,7 +1208,7 @@ export function ProjectAccountingModule({
     /* 高度由外层 pageShell 锁；与总览同顶/底/左右 inset，无额外 mt。
      * 左列（原左列宽）：全项目卡 → 海外流水占比横向柱状图 → 流水-利润分布；右侧：三轮播（项目流水/项目利润/项目同比增减额） */
     <div className="flex h-full min-h-0 w-full min-w-0 gap-[var(--og-overview-gap-y)]">
-      <div className="flex h-full min-h-0 min-w-[min(100%,22rem)] flex-[36_1_0%] flex-col gap-[var(--og-overview-gap-y)]">
+      <div className="flex h-full min-h-0 min-w-[min(100%,22rem)] flex-[30_1_0%] flex-col gap-[var(--og-overview-gap-y)]">
         {/* 海外卡按内容高度（shrink-0）；剩余高度按固定比例分给总体卡 : 散点卡 = 364 : 228
           * （1600×900 基线观感），basis 为 0 且均 min-h-0，二者比例不随视口/字号 token 变化；
           * 总体卡内容用容器查询单位（cqh）随卡高缩放，不再以内容高度撑住下限而挤扁散点图 */}
@@ -1192,7 +1222,7 @@ export function ProjectAccountingModule({
           <FlowProfitScatter data={data} onSelectProject={onSelectProject} />
         </div>
       </div>
-      <div className="flex h-full min-h-0 min-w-0 flex-[64_1_0%] flex-col">
+      <div className="flex h-full min-h-0 min-w-0 flex-[70_1_0%] flex-col">
         <TabCarouselPanel
           ariaLabel="项目总览图表切换"
           scroll={false}
