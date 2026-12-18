@@ -357,6 +357,38 @@ html.light body {
   background-color: var(--og-reveal-layer-bg);
 }
 
+/* 利润驱动把手 glyph：单 chevron 慢脉冲（示意可拖），勿 strobe */
+@keyframes og-reveal-handle-pulse {
+  0%,
+  100% {
+    opacity: 0.4;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.og-reveal-handle-glyph {
+  display: block;
+  animation: og-reveal-handle-pulse 1.4s ease-in-out infinite;
+}
+
+.og-reveal-handle-glyph--active {
+  animation: none;
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .og-reveal-handle-glyph {
+    animation: none;
+    opacity: 0.85;
+  }
+
+  .og-reveal-handle-glyph--active {
+    opacity: 1;
+  }
+}
+
 /*
  * AI 内网 / 汇报助理 输入卡（COMPOSER_SHELL_CLASS）：深色保留 Tailwind 写死阴影不变；
  * 浅色统一走 --og-panel-shadow（克制轻晕），并去掉深色 ring；focus 仅加一圈极淡站点蓝描边，无发光。
@@ -377,19 +409,19 @@ html.light .og-composer-shell:focus-within {
   box-shadow: none;
 }
 
-/* 右上角悬浮设置：仅图标，无底无框；浅线浅色、存在感克制 */
+/* 右上角悬浮设置：仅图标，无底无框；稍亮可辨、不抢眼（介于 faint/0.58 与 text/0.9 之间） */
 .og-settings-fab {
   background-color: transparent;
   border: none;
   box-shadow: none;
-  color: var(--og-text-faint);
-  opacity: 0.58;
+  color: var(--og-text-muted);
+  opacity: 0.84;
 }
 .og-settings-fab:hover,
 .og-settings-fab[aria-expanded="true"] {
   background-color: transparent;
   color: var(--og-text-muted);
-  opacity: 0.92;
+  opacity: 0.94;
 }
 .og-settings-fab:focus-visible {
   opacity: 1;
