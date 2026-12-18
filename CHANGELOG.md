@@ -49,6 +49,7 @@
 
 ### Changed
 
+- **利润驱动把手与设置图标（仅前端）**：把手改为单 chevron，按视口中线翻转方向，静止慢脉冲（尊重 `prefers-reduced-motion`）；拖拽松手约 100ms 内抑制一次合成 click，避免误开侧栏。设置钮改为 `--og-text-muted`、不透明度约 0.84，无底无框。无 API / DB / 环境变量变更；上线仅需更新 frontend 镜像。规制：`specs/ui/viewport-adaptive.md`、`specs/ui/theme-and-settings.md`。
 - **经营总览主数（无 API 字段增减、无 DB 迁移）**：左栏主数改为 FitText `fill`（按格宽高取最大完整字号，下限 9px），「万元」固定槽宽并随主数字号缩放；卡标题为「流水 (本年累计)」「利润 (本年累计)」「资金 (当前余额)」。上线仅需更新 frontend + backend 镜像。
 - **项目明细左栏主数（仅前端）**：主数改为流体 `clamp`（`--og-text-hero-flow` / 卡宽 `14cqw`）与「万元」同一基线，并在标题与迷你趋势之间垂直居中；副指标仍用 FitText。无 API / DB / 环境变量变更；上线仅需更新 frontend 镜像。
 - **项目同比增减额列宽（仅前端）**：渠道费比例 / 利润率最大线长改为 `clamp(32px, 3vw, 60px)`（原 `clamp(24px, 2vw, 40px)`），列宽下限 66px；增减额柱区 `maxWidth: clamp(240px, 30vw, 560px)` 且 `min-w-0`，柱长比例不变。无 API / DB / 环境变量变更；上线仅需更新 frontend 镜像。规制：`specs/ui/viewport-adaptive.md`。

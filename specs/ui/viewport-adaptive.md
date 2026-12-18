@@ -103,3 +103,8 @@ import { OG_FLUID_LAYOUT, OG_FLUID_SPACE } from "@/app/lib/fluid_type";
 - 内容框挂 `og-card-elev`，选中签挂 `og-card-elev-tab`（同一 `--og-panel-shadow`，clip-path 裁掉底边）；根容器用 `og-clip-shadow`（不要用 `overflow-hidden`，否则外沿阴影被截）。
 - 嵌入轮播的子面板（embedded）不得再带外框 / 阴影。
 - 外层卡片的直接父容器若需裁切，一律用 `og-clip-shadow` 而非 `overflow-hidden`。
+
+## 利润驱动竖向把手
+
+- 中部为单 chevron：把手中心在视口水平中线及其右侧时朝左，进入左半屏后朝右。静止慢脉冲（约 1.4s）；`prefers-reduced-motion: reduce` 时停动画。拖拽位移超过 4px 后，松手约 100ms 内吞掉随后一次合成 click，避免指针落在侧栏链接上误跳转。
+- 描边取 `BUSINESS_CHART_COLORS.current`（active 时 `--og-text`），药丸底取 `--og-reveal-handle-bg`。无 API / DB / 环境变量变更。

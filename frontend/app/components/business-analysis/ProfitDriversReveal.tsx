@@ -53,8 +53,8 @@ type ProfitDriversRevealProps = {
   heightClassName?: string;
 };
 
-/** 通高空心蓝轨（静止即透明填充+站点蓝描边）+ 中部 pill；active 与 pill 同语义近白描边 */
-function HandleVisual({ active }: { active: boolean }) {
+/** 通高空心蓝轨（静止即透明填充+站点蓝描边）+ 中部 pill；单 chevron 随视口中线翻转 */
+function HandleVisual({ active, pointLeft }: { active: boolean; pointLeft: boolean }) {
   return (
     <>
       <div
@@ -71,8 +71,9 @@ function HandleVisual({ active }: { active: boolean }) {
         }}
         aria-hidden
       />
+      {/* pill：竖长圆角（h-14 w-7）；单箭头视觉另见 glyph */}
       <div
-        className="pointer-events-none absolute top-1/2 left-1/2 flex h-14 w-7 flex-col items-center justify-center gap-1 rounded-full border-2 transition-[background-color,border-color,box-shadow,transform] duration-150"
+        className="pointer-events-none absolute top-1/2 left-1/2 flex h-14 w-7 flex-col items-center justify-center rounded-full border-2 transition-[background-color,border-color,box-shadow,transform] duration-150"
         style={{
           borderColor: active ? HANDLE_ACTIVE_STROKE : BLUE,
           background: "var(--og-reveal-handle-bg)",
@@ -83,18 +84,27 @@ function HandleVisual({ active }: { active: boolean }) {
         }}
         aria-hidden
       >
-        <span
-          className="h-[2.5px] w-3.5 rounded-full"
-          style={{ background: active ? HANDLE_ACTIVE_STROKE : BLUE }}
-        />
-        <span
-          className="h-[2.5px] w-3.5 rounded-full"
-          style={{ background: active ? HANDLE_ACTIVE_STROKE : BLUE }}
-        />
-        <span
-          className="h-[2.5px] w-3.5 rounded-full"
-          style={{ background: active ? HANDLE_ACTIVE_STROKE : BLUE }}
-        />
+        {/* 单 chevron：右半屏朝左、左半屏朝右；idle 脉冲，active 定亮；stroke 加粗 */}
+        <svg
+          className={
+            active
+              ? "og-reveal-handle-glyph og-reveal-handle-glyph--active"
+              : "og-reveal-handle-glyph"
+          }
+          width="20"
+          height="20"
+          viewBox="0 0 20 20"
+          fill="none"
+          style={{ color: active ? HANDLE_ACTIVE_STROKE : BLUE }}
+        >
+          <path
+            d={pointLeft ? "M12.5 4.5 7 10l5.5 5.5" : "M7.5 4.5 13 10l-5.5 5.5"}
+            stroke="currentColor"
+            strokeWidth="3"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
       </div>
     </>
   );
@@ -112,9 +122,13 @@ export function ProfitDriversReveal({
   heightClassName = DEFAULT_HEIGHT,
 }: ProfitDriversRevealProps) {
   const shellRef = useRef<HTMLDivElement>(null);
+  const dragOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const suppressClickCleanupRef = useRef<(() => void) | null>(null);
   const [ratio, setRatio] = useState(DEFAULT_RATIO);
   const [dragging, setDragging] = useState(false);
   const [hovering, setHovering] = useState(false);
+  /** 右半屏默认朝左；把手中心越过视口中线进左半后朝右 */
+  const [pointLeft, setPointLeft] = useState(true);
 
   const clampRatio = useCallback((v: number) => Math.min(MAX_RATIO, Math.max(MIN_RATIO, v)), []);
 
@@ -129,23 +143,86 @@ export function ProfitDriversReveal({
     [clampRatio],
   );
 
+  /** 把手中心 x vs 视口水平中线：左半朝右，右半朝左 */
+  const syncArrowFromRatio = useCallback((nextRatio: number) => {
+    const el = shellRef.current;
+    if (!el || typeof window === "undefined") return;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const centerInShell = Math.min(
+      Math.max(HANDLE_EDGE_INSET_PX, nextRatio * rect.width),
+      rect.width - HANDLE_EDGE_INSET_PX,
+    );
+    const handleCenterX = rect.left + centerInShell;
+    setPointLeft(handleCenterX >= window.innerWidth / 2);
+  }, []);
+
+  /**
+   * 拖到左端松手时，pointer capture 释放后浏览器会在释放坐标合成 click；
+   * 若指针已越过主区落到侧栏 Link（如「管理后台」），会误导航。吞掉随后一次 click。
+   */
+  const armSuppressNextClick = useCallback(() => {
+    if (typeof window === "undefined") return;
+    suppressClickCleanupRef.current?.();
+    let armed = true;
+    let timer = 0;
+    // 合成 click 在 pointerup 之后立刻派发；窗口只覆盖这一下，避免吃掉随后的真实点击
+    function disarm() {
+      if (!armed) return;
+      armed = false;
+      window.clearTimeout(timer);
+      window.removeEventListener("click", onClickCapture, true);
+      if (suppressClickCleanupRef.current === disarm) {
+        suppressClickCleanupRef.current = null;
+      }
+    }
+    function onClickCapture(ev: MouseEvent) {
+      if (!armed) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      disarm();
+    }
+    timer = window.setTimeout(disarm, 100);
+    suppressClickCleanupRef.current = disarm;
+    window.addEventListener("click", onClickCapture, true);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      suppressClickCleanupRef.current?.();
+      suppressClickCleanupRef.current = null;
+    };
+  }, []);
+
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
+    dragOriginRef.current = { x: e.clientX, y: e.clientY };
     setDragging(true);
-    setRatio(ratioFromClientX(e.clientX));
+    const next = ratioFromClientX(e.clientX);
+    setRatio(next);
+    syncArrowFromRatio(next);
   };
 
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
-    setRatio(ratioFromClientX(e.clientX));
+    const next = ratioFromClientX(e.clientX);
+    setRatio(next);
+    syncArrowFromRatio(next);
   };
 
   const endDrag = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const origin = dragOriginRef.current;
+    dragOriginRef.current = null;
+    const moved =
+      origin != null &&
+      Math.hypot(e.clientX - origin.x, e.clientY - origin.y) > 4;
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
     setDragging(false);
+    // 有位移的拖拽结束后，抑制释放点上的合成 click（侧栏穿透）
+    if (moved) armSuppressNextClick();
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -172,6 +249,13 @@ export function ProfitDriversReveal({
       document.body.style.userSelect = prev;
     };
   }, [dragging]);
+
+  useEffect(() => {
+    syncArrowFromRatio(ratio);
+    const onResize = () => syncArrowFromRatio(ratio);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [ratio, syncArrowFromRatio]);
 
   const pct = Math.round(ratio * 100);
   const clipRight = `${100 - pct}%`;
@@ -227,7 +311,7 @@ export function ProfitDriversReveal({
         onPointerEnter={() => setHovering(true)}
         onPointerLeave={() => setHovering(false)}
       >
-        <HandleVisual active={active} />
+        <HandleVisual active={active} pointLeft={pointLeft} />
       </div>
     </div>
   );

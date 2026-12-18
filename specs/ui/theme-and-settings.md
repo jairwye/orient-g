@@ -23,6 +23,7 @@
 ## 2. 右上角设置（`FloatingSettings`）
 
 - 位置：`fixed`，右缘对齐 AI 互动页圆角主框外缘（`--og-align-inset-r`），由 `DashboardLayout` 渲染，所有已登录用户可见（无角色区分）。
+- 触发钮仅图标、无底无框。颜色用 `--og-text-muted`，不透明度约 0.84（悬停 / 展开约 0.94，键盘焦点为 1），深于 `--og-text-faint`、浅于正文。
 - 面板内容：外观三选一、修改密码（成功后需重新登录）、退出登录。Esc / 点击面板外关闭。
 - 原侧栏「用户管理」页（`/user`）取消；旧链接由 `AuthGuard` 重定向到 `/ai-interaction`。首次登录强制改密仍走 `/change-password`（复用 `ChangePasswordForm`）。
 
